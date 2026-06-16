@@ -1,0 +1,49 @@
+{
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Bash(git *)",
+      "Bash(gh auth status)",
+      "Bash(gh repo view*)",
+      "Bash(gh repo create *)",
+      "Bash(uv *)",
+      "Bash(pytest *)",
+      "Bash(playwright install*)",
+      "Bash(python main.py init)",
+      "Bash(python main.py run --dry-run*)",
+      "Bash(python main.py run --company *)",
+      "Bash(python main.py run --agent *)",
+      "Bash(python main.py verify-comeet)",
+      "Bash(python main.py telegram --test)",
+      "Bash(python main.py dashboard*)",
+      "Bash(python main.py stats*)",
+      "Bash(python main.py diff)",
+      "Bash(python main.py backup)",
+      "Bash(python main.py cleanup*)",
+      "Bash(python main.py list-companies)",
+      "Bash(mkdir *)",
+      "Bash(cp *)",
+      "Bash(cat *)",
+      "Bash(echo *)",
+      "Bash(touch *)",
+      "Bash(chmod *)",
+      "Bash(systemctl status*)",
+      "Bash(systemctl list-timers*)",
+      "Bash(journalctl *)",
+      "Bash(npx *)"
+    ],
+    "deny": [
+      "Bash(python main.py run)",
+      "Bash(python main.py run --dashboard)",
+      "Bash(sudo systemctl enable*)",
+      "Bash(sudo systemctl start*)",
+      "Bash(sudo cp *)",
+      "Bash(sudo systemctl daemon-reload)",
+      "Bash(pip install*)",
+      "Bash(npm install -g*)",
+      "Bash(curl * | *)",
+      "Bash(wget * | *)",
+      "Bash(rm -rf *)"
+    ]
+  }
+}
