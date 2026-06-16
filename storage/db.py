@@ -10,7 +10,7 @@ DB_PATH = Path("data/il-job-scraper.db")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS companies (
     id                   INTEGER PRIMARY KEY,
-    name                 TEXT NOT NULL,
+    name                 TEXT NOT NULL UNIQUE,
     careers_url          TEXT,
     linkedin_slug        TEXT,
     industry             TEXT,
@@ -116,7 +116,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
         conn.close()
 
 
-def test_write(db_path: Path = DB_PATH) -> bool:
+def verify_db_write(db_path: Path = DB_PATH) -> bool:
     """INSERT a dummy run row and immediately DELETE it. Returns True on success."""
     conn = get_connection(db_path)
     try:
