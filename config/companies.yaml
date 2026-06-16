@@ -1,0 +1,229 @@
+companies:
+  - name: monday.com
+    careers_url: https://monday.com/careers
+    linkedin_slug: monday-com
+    scraper: full
+
+  - name: Wix
+    careers_url: https://www.wix.com/jobs/locations/tel-aviv
+    linkedin_slug: wix-com
+    scraper: full
+
+  - name: Fiverr
+    careers_url: https://www.fiverr.com/careers
+    linkedin_slug: fiverr
+    comeet_slug: fiverr
+    scraper: full
+
+  - name: Check Point
+    careers_url: https://www.checkpoint.com/careers
+    linkedin_slug: check-point-software-technologies
+    scraper: linkedin_only   # Workday ATS
+
+  - name: CyberArk
+    careers_url: https://www.cyberark.com/company/careers
+    linkedin_slug: cyberark
+    scraper: linkedin_only   # Workday ATS
+
+  - name: Amdocs
+    careers_url: https://www.amdocs.com/careers
+    linkedin_slug: amdocs
+    scraper: linkedin_only   # Workday ATS
+
+  - name: Imperva
+    careers_url: https://www.imperva.com/company/careers
+    linkedin_slug: imperva
+    scraper: full
+
+  - name: SentinelOne
+    careers_url: https://www.sentinelone.com/company/careers
+    linkedin_slug: sentinelone
+    scraper: full
+
+  - name: Cloudinary
+    careers_url: https://cloudinary.com/careers
+    linkedin_slug: cloudinary
+    scraper: full
+
+  - name: WalkMe
+    careers_url: https://www.walkme.com/careers
+    linkedin_slug: walkme
+    comeet_slug: walkme
+    scraper: full
+
+  - name: SimilarWeb
+    careers_url: https://www.similarweb.com/corp/careers
+    linkedin_slug: similarweb
+    comeet_slug: similarweb
+    scraper: full
+
+  - name: Payoneer
+    careers_url: https://www.payoneer.com/about/careers
+    linkedin_slug: payoneer
+    scraper: full
+
+  - name: eToro
+    careers_url: https://www.etoro.com/careers
+    linkedin_slug: etoro
+    scraper: full
+
+  - name: Varonis
+    careers_url: https://www.varonis.com/company/careers
+    linkedin_slug: varonis-systems
+    scraper: full
+
+  - name: Rapid7
+    careers_url: https://www.rapid7.com/company/careers
+    linkedin_slug: rapid7
+    scraper: full
+
+  - name: Armis
+    careers_url: https://www.armis.com/company/careers
+    linkedin_slug: armis-security
+    comeet_slug: armis
+    scraper: full
+
+  - name: Snyk
+    careers_url: https://snyk.io/careers
+    linkedin_slug: snyk
+    scraper: full
+
+  - name: JFrog
+    careers_url: https://jfrog.com/careers
+    linkedin_slug: jfrog
+    scraper: full
+
+  - name: Cato Networks
+    careers_url: https://www.catonetworks.com/careers
+    linkedin_slug: cato-networks
+    comeet_slug: catonetworks
+    scraper: full
+
+  - name: Aqua Security
+    careers_url: https://www.aquasec.com/about/careers
+    linkedin_slug: aqua-security
+    comeet_slug: aquasec
+    scraper: full
+
+  - name: Radware
+    careers_url: https://www.radware.com/careers
+    linkedin_slug: radware
+    comeet_slug: radware
+    scraper: full
+
+  - name: NICE Systems
+    careers_url: https://www.nice.com/careers
+    linkedin_slug: nice-systems
+    scraper: linkedin_only   # Workday ATS
+
+  - name: Akamai Israel
+    careers_url: https://www.akamai.com/company/careers
+    linkedin_slug: akamai-technologies
+    scraper: linkedin_only   # Greenhouse ATS
+
+  - name: LivePerson
+    careers_url: https://www.liveperson.com/company/careers
+    linkedin_slug: liveperson
+    scraper: full
+
+  - name: ironSource
+    careers_url: https://www.is.com/careers
+    linkedin_slug: ironsource
+    comeet_slug: ironsource
+    scraper: full
+
+  - name: AppsFlyer
+    careers_url: https://www.appsflyer.com/company/careers
+    linkedin_slug: appsflyer
+    comeet_slug: appsflyer
+    scraper: full
+
+  - name: Outbrain
+    careers_url: https://www.outbrain.com/careers
+    linkedin_slug: outbrain
+    comeet_slug: outbrain
+    scraper: full
+
+  - name: Taboola
+    careers_url: https://www.taboola.com/careers
+    linkedin_slug: taboola
+    scraper: full
+
+  - name: Redis Labs
+    careers_url: https://redis.com/company/careers
+    linkedin_slug: redis-labs
+    scraper: full
+
+  - name: Datorama
+    careers_url: https://datorama.com/careers
+    linkedin_slug: datorama
+    scraper: full
+
+  - name: BigPanda
+    careers_url: https://www.bigpanda.io/careers
+    linkedin_slug: bigpanda
+    comeet_slug: bigpanda
+    scraper: full
+
+  - name: Transmit Security
+    careers_url: https://transmitsecurity.com/careers
+    linkedin_slug: transmit-security
+    comeet_slug: transmitsecurity
+    scraper: full
+
+  - name: Lightricks
+    careers_url: https://www.lightricks.com/careers
+    linkedin_slug: lightricks
+    comeet_slug: lightricks
+    scraper: full
+
+  - name: Innovid
+    careers_url: https://www.innovid.com/careers
+    linkedin_slug: innovid
+    comeet_slug: innovid
+    scraper: full
+
+  - name: Sisense
+    careers_url: https://www.sisense.com/careers
+    linkedin_slug: sisense
+    scraper: full
+
+  - name: Wiz
+    careers_url: https://www.wiz.io/careers
+    linkedin_slug: wiz-io
+    scraper: full
+
+  - name: Kaltura
+    careers_url: https://corp.kaltura.com/company/careers
+    linkedin_slug: kaltura
+    comeet_slug: kaltura
+    scraper: full
+
+  - name: Perion
+    careers_url: https://www.perion.com/careers
+    linkedin_slug: perion-network
+    comeet_slug: perion
+    scraper: full
+
+  - name: Allot
+    careers_url: https://www.allot.com/about-us/careers
+    linkedin_slug: allot-communications
+    comeet_slug: allot
+    scraper: full
+
+  - name: Cellebrite
+    careers_url: https://www.cellebrite.com/en/company/careers
+    linkedin_slug: cellebrite
+    scraper: full
+
+  - name: AudioCodes
+    careers_url: https://www.audiocodes.com/company/careers
+    linkedin_slug: audiocodes
+    comeet_slug: audiocodes
+    scraper: full
+
+  - name: Synamedia
+    careers_url: https://www.synamedia.com/careers
+    linkedin_slug: synamedia
+    comeet_slug: synamedia
+    scraper: full
