@@ -1,0 +1,166 @@
+roles:
+  devops_engineer:
+    display_name: DevOps Engineer
+    seniority: [junior, mid]
+    keywords:
+      - DevOps Engineer
+      - DevOps Developer
+      - CI/CD Engineer
+      - Build and Release Engineer
+      - Infrastructure Engineer
+      - DevOps Specialist
+
+  junior_platform_engineer:
+    display_name: Junior Platform Engineer
+    seniority: [junior, mid]
+    keywords:
+      - Platform Engineer
+      - Junior Platform Engineer
+      - Infrastructure Platform Engineer
+      - Cloud Platform Engineer
+      - Developer Platform Engineer
+
+  sre:
+    display_name: Site Reliability Engineer
+    seniority: [junior, mid]
+    keywords:
+      - Site Reliability Engineer
+      - SRE
+      - Junior SRE
+      - Reliability Engineer
+      - Production Engineer
+
+  cloud_support:
+    display_name: Cloud Support Engineer
+    seniority: [any]
+    keywords:
+      - Cloud Support Engineer
+      - Cloud Operations Engineer
+      - Cloud Infrastructure Engineer
+      - Cloud Engineer
+      - AWS Support Engineer
+      - Azure Support Engineer
+      - GCP Support Engineer
+      - Cloud Specialist
+
+  it_operations:
+    display_name: IT Operations / Infrastructure Engineer
+    seniority: [any]
+    keywords:
+      - IT Operations Engineer
+      - Infrastructure Engineer
+      - IT Infrastructure Engineer
+      - Systems Administrator
+      - SysAdmin
+      - NOC Engineer
+      - IT Engineer
+      - Operations Engineer
+      - Linux Administrator
+      - Linux Engineer
+
+  release_engineer:
+    display_name: Release Engineer
+    seniority: [any]
+    keywords:
+      - Release Engineer
+      - Release Manager
+      - Build Engineer
+      - Build and Release
+      - Release and Deployment Engineer
+      - Deployment Engineer
+      - Software Release Engineer
+
+  jira_admin:
+    display_name: Jira Administrator
+    seniority: [senior]
+    keywords:
+      - Jira Administrator
+      - Jira Admin
+      - Jira Developer
+      - Atlassian Administrator
+      - Atlassian Developer
+      - Confluence Administrator
+      - Atlassian Platform Engineer
+      - Jira Service Management Administrator
+      - JSM Administrator
+
+  technical_support:
+    display_name: Technical Customer Support
+    seniority: [any]
+    keywords:
+      - Technical Support Engineer
+      - Technical Customer Support
+      - Customer Support Engineer
+      - L2 Support Engineer
+      - Tier 2 Support
+      - Technical Support Specialist
+      - Application Support Engineer
+      - IT Support Engineer
+      - Customer Success Engineer
+      - Support Engineer
+
+# Seniority detection signals
+seniority_signals:
+  junior:
+    - junior
+    - associate
+    - entry level
+    - "0-2 years"
+    - "1-2 years"
+    - graduate
+  mid:
+    - mid
+    - intermediate
+    - "2-5 years"
+    - "3-5 years"
+  senior:
+    - senior
+    - "sr."
+    - lead
+    - principal
+    - staff
+    - "5+ years"
+    - "7+ years"
+
+geolocation:
+  country: Israel
+  preferred_region: central
+  require_confirmed: false
+  central_cities:
+    - Tel Aviv
+    - Herzliya
+    - Ramat Gan
+    - Petah Tikva
+    - Ra'anana
+    - Rehovot
+    - Netanya
+    - Holon
+    - Bnei Brak
+    - Kfar Saba
+    - Hod HaSharon
+    - Modi'in
+    - Yehud
+    - Rishon LeZion
+  city_aliases:
+    "Tel Aviv-Yafo": "Tel Aviv"
+    "TLV": "Tel Aviv"
+    "TA": "Tel Aviv"
+    "תל אביב": "Tel Aviv"
+    "be'er sheva": "Beer Sheva"
+  work_mode_keywords:
+    in_office:
+      - on-site
+      - in-office
+      - office-based
+      - במשרד
+    hybrid:
+      - hybrid
+      - היברידי
+      - partial remote
+      - flexible
+    remote:
+      - remote
+      - fully remote
+      - work from home
+      - מרחוק
+      - WFH
