@@ -1,0 +1,45 @@
+schedule:
+  run_days: [monday, wednesday]
+  run_time: "08:00"
+
+telegram:
+  alert_threshold: 0.7
+  digest_top_n: 3
+
+geo:
+  country: Israel
+  preferred_region: central
+
+scraping:
+  max_concurrent_companies: 5
+  max_playwright_pages: 5
+  max_linkedin_results_per_query: 25
+  request_delay_min: 2.0
+  request_delay_max: 3.0
+  max_companies_total: 200
+
+scoring:
+  model: claude-haiku-4-5
+  max_tokens: 500
+  batch_size: 20
+  default_score: 0.5
+
+ranking:
+  recency_daily_decay: 0.02
+  recency_floor: 0.5
+  central_region_boost: 1.1
+
+expiry:
+  missed_runs_threshold: 3
+
+cleanup:
+  default_age_days: 60
+  eligible_statuses: [rejected, expired]
+
+apify:
+  cost_per_run: 0.006
+
+db:
+  path: data/il-job-scraper.db
+  retry_attempts: 5
+  retry_delay_ms: 500
