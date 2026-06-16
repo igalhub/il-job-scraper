@@ -5,7 +5,7 @@ import sys
 
 import httpx
 
-from storage.db import init_db, test_write
+from storage.db import init_db, verify_db_write
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,7 @@ async def run_startup_checks(skip_playwright: bool = False) -> bool:
 
     checks.extend(_check_env_vars())
 
-    db_ok = test_write()
+    db_ok = verify_db_write()
     checks.append(("DB writable", db_ok, "OK" if db_ok else "Failed to write to DB"))
 
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")

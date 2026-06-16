@@ -1,0 +1,10 @@
+[Unit]
+Description=Run IL Job Scraper on Monday and Wednesday at 08:00
+
+[Timer]
+OnCalendar=Mon,Wed *-*-* 08:00:00
+Persistent=true
+Unit=il-job-scraper.service
+
+[Install]
+WantedBy=timers.target
