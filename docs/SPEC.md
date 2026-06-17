@@ -6,6 +6,9 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.8: Section 3.4, Section 11, and Section 17 paths corrected — `igalhub` → `igalv` (Linux user vs GitHub org confusion).
+- v6.7: Section 14 rule 21 ⚠ code-fix note removed — haiku→claude key rename was already done in commit 3123f58.
+- v6.6: Section 14 rule 16 wording updated — "scoring system prompt (SCORING_SYSTEM_PROMPT in enrichment_agent.py)".
 - v6.5: Section 14 cost-estimate rule updated — "claude" key documented as standard, ⚠ code-fix note added.
 - v6.4: Section 12 header updated to v6.3 reference. Section 19 step 11 corrected — igalv is hardcoded, no replacement needed unless deploying on a different machine.
 - v6.3: Section 0.5 stale v5.4 reference removed. `job_boards_agent.py` comment corrected. Quick Start step numbering fixed.
@@ -501,7 +504,7 @@ respx>=0.21
       "command": "npx",
       "args": [
         "@modelcontextprotocol/server-sqlite",
-        "/home/igalhub/il-job-scraper/data/il-job-scraper.db"
+        "/home/igalv/il-job-scraper/data/il-job-scraper.db"
       ]
     }
   }
@@ -1234,11 +1237,11 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=igalhub
-WorkingDirectory=/home/igalhub/il-job-scraper
-EnvironmentFile=/home/igalhub/il-job-scraper/.env
-ExecStart=/home/igalhub/il-job-scraper/.venv/bin/python main.py run --dashboard
-ExecStartPost=/home/igalhub/il-job-scraper/.venv/bin/python main.py backup
+User=igalv
+WorkingDirectory=/home/igalv/il-job-scraper
+EnvironmentFile=/home/igalv/il-job-scraper/.env
+ExecStart=/home/igalv/il-job-scraper/.venv/bin/python main.py run --dashboard
+ExecStartPost=/home/igalv/il-job-scraper/.venv/bin/python main.py backup
 StandardOutput=journal
 StandardError=journal
 
@@ -1880,7 +1883,7 @@ search winds down to reduce cost to ~$0.60/month. Reserve Opus for v2 Outreach A
 # 900GB free on backup drive — daily backups cost ~1–5MB each, negligible.
 
 # Optional: add to systemd as a post-run hook
-ExecStartPost=/home/igalhub/il-job-scraper/.venv/bin/python main.py backup
+ExecStartPost=/home/igalv/il-job-scraper/.venv/bin/python main.py backup
 ```
 
 ---
@@ -2064,5 +2067,5 @@ systemctl list-timers il-job-scraper.timer
 
 ---
 
-*Living spec — update this document whenever the codebase changes. Last updated: v6.5.
+*Living spec — update this document whenever the codebase changes. Last updated: v6.8.
 Repo: github.com/igalhub/il-job-scraper.*
