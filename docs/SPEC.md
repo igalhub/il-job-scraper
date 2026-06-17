@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.9: Section 2.3 file tree updated — added `docs/SPEC.md` entry (was missing from external brief; already present in repo).
 - v6.8: Section 3.4, Section 11, and Section 17 paths corrected — `igalhub` → `igalv` (Linux user vs GitHub org confusion).
 - v6.7: Section 14 rule 21 ⚠ code-fix note removed — haiku→claude key rename was already done in commit 3123f58.
 - v6.6: Section 14 rule 16 wording updated — "scoring system prompt (SCORING_SYSTEM_PROMPT in enrichment_agent.py)".
@@ -2067,5 +2068,5 @@ systemctl list-timers il-job-scraper.timer
 
 ---
 
-*Living spec — update this document whenever the codebase changes. Last updated: v6.8.
+*Living spec — update this document whenever the codebase changes. Last updated: v6.9.
 Repo: github.com/igalhub/il-job-scraper.*
