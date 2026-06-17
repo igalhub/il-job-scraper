@@ -87,7 +87,7 @@ def test_drushim_week_ago_resolved() -> None:
 
 def test_comeet_parses_english_jobs() -> None:
     html = (FIXTURES / "sample_comeet.html").read_text()
-    jobs = comeet_parse(html, "AppsFlyer", "https://appsflyer.comeet.co/jobs", BASE_TS)
+    jobs = comeet_parse(html, "AppsFlyer", "https://www.comeet.com/jobs/appsflyer", BASE_TS)
     titles = [j.title for j in jobs]
     assert "DevOps Engineer" in titles
     assert "Site Reliability Engineer" in titles
@@ -95,20 +95,20 @@ def test_comeet_parses_english_jobs() -> None:
 
 def test_comeet_skips_hebrew_titles() -> None:
     html = (FIXTURES / "sample_comeet.html").read_text()
-    jobs = comeet_parse(html, "AppsFlyer", "https://appsflyer.comeet.co/jobs", BASE_TS)
+    jobs = comeet_parse(html, "AppsFlyer", "https://www.comeet.com/jobs/appsflyer", BASE_TS)
     assert not any(j.title == "מהנדס פיתוח" for j in jobs)
 
 
 def test_comeet_source_is_comeet() -> None:
     html = (FIXTURES / "sample_comeet.html").read_text()
-    jobs = comeet_parse(html, "AppsFlyer", "https://appsflyer.comeet.co/jobs", BASE_TS)
+    jobs = comeet_parse(html, "AppsFlyer", "https://www.comeet.com/jobs/appsflyer", BASE_TS)
     assert all(j.source == "comeet" for j in jobs)
 
 
 @pytest.mark.asyncio
 @respx.mock
 async def test_comeet_scrape_returns_empty_on_404() -> None:
-    respx.get("https://badslug.comeet.co/jobs").mock(
+    respx.get("https://www.comeet.com/jobs/badslug").mock(
         return_value=httpx.Response(404, text="Not Found")
     )
     result = await comeet_scrape("Fake Corp", "badslug", timeout=5)
@@ -118,7 +118,7 @@ async def test_comeet_scrape_returns_empty_on_404() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_comeet_scrape_returns_empty_on_connection_error() -> None:
-    respx.get("https://brokenslug.comeet.co/jobs").mock(
+    respx.get("https://www.comeet.com/jobs/brokenslug").mock(
         side_effect=httpx.ConnectError("refused")
     )
     result = await comeet_scrape("Broken Corp", "brokenslug", timeout=5)
@@ -129,7 +129,7 @@ async def test_comeet_scrape_returns_empty_on_connection_error() -> None:
 @respx.mock
 async def test_comeet_scrape_parses_html_on_200() -> None:
     html = (FIXTURES / "sample_comeet.html").read_text()
-    respx.get("https://appsflyer.comeet.co/jobs").mock(
+    respx.get("https://www.comeet.com/jobs/appsflyer").mock(
         return_value=httpx.Response(200, text=html)
     )
     jobs = await comeet_scrape("AppsFlyer", "appsflyer", timeout=5)
@@ -140,7 +140,7 @@ async def test_comeet_scrape_parses_html_on_200() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_verify_slug_true_on_200() -> None:
-    respx.get("https://appsflyer.comeet.co/jobs").mock(
+    respx.get("https://www.comeet.com/jobs/appsflyer").mock(
         return_value=httpx.Response(200, text="<html></html>")
     )
     assert await verify_slug("appsflyer", timeout=5) is True
@@ -149,7 +149,7 @@ async def test_verify_slug_true_on_200() -> None:
 @pytest.mark.asyncio
 @respx.mock
 async def test_verify_slug_false_on_404() -> None:
-    respx.get("https://badslug.comeet.co/jobs").mock(
+    respx.get("https://www.comeet.com/jobs/badslug").mock(
         return_value=httpx.Response(404)
     )
     assert await verify_slug("badslug", timeout=5) is False

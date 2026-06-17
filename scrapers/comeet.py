@@ -14,7 +14,8 @@ SOURCE = "comeet"
 
 
 def _comeet_url(slug: str) -> str:
-    return f"https://{slug}.comeet.co/jobs"
+    # comeet.co subdomains are retired; current format is www.comeet.com/jobs/{slug}
+    return f"https://www.comeet.com/jobs/{slug}"
 
 
 async def scrape(
@@ -105,7 +106,7 @@ def _parse_jobs(
 
 
 async def verify_slug(slug: str, timeout: int = 5) -> bool:
-    """Return True if https://{slug}.comeet.co/jobs returns HTTP 200."""
+    """Return True if www.comeet.com/jobs/{slug} returns HTTP 200."""
     url = _comeet_url(slug)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
