@@ -403,7 +403,7 @@ il-job-scraper/
 │   │   ├── test_db.py
 │   │   ├── test_telegram.py
 │   │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   │   └── test_cli.py                # 5 tests
+│   │   └── test_cli.py                # 10 tests
 │   ├── integration/
 │   │   ├── test_careers_agent.py
 │   │   ├── test_linkedin_agent.py
@@ -421,9 +421,8 @@ il-job-scraper/
 ├── systemd/
 │   ├── il-job-scraper.service
 │   └── il-job-scraper.timer
-├── requirements.txt
-├── .env.example
-└── README.md
+├── pyproject.toml
+└── .env.example
 ```
 
 ---
@@ -432,7 +431,7 @@ il-job-scraper/
 
 ### 3.1 Core
 
-- Python 3.11+
+- Python 3.12
 - uv — package manager
 - asyncio — concurrent agent execution
 
@@ -1294,7 +1293,7 @@ tests/
 │   ├── test_db.py
 │   ├── test_telegram.py
 │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   └── test_cli.py                # 5 tests — mark, dashboard filter, stats, verify
+│   └── test_cli.py                # 10 tests — mark, dashboard filter, stats, verify
 ├── integration/
 │   ├── test_careers_agent.py
 │   ├── test_linkedin_agent.py
