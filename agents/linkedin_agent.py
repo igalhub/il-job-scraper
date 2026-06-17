@@ -48,17 +48,20 @@ def _parse_linkedin_item(item: dict, company_names: list[str]) -> JobPosting | N
     if not title:
         return None
 
-    url = item.get("jobUrl", item.get("url", item.get("applyUrl", ""))).strip()
+    # Actor response uses 'link' as the job URL field
+    url = item.get("link", item.get("jobUrl", item.get("url", ""))).strip()
     if not url:
         return None
 
     location = item.get("location", item.get("jobLocation", "")).strip()
 
-    # Work mode from LinkedIn structured field (f_WT values: 1=On-site, 2=Remote, 3=Hybrid)
-    work_type_raw = str(item.get("workType", item.get("f_WT", ""))).strip()
-    work_mode = LINKEDIN_WORK_MODE_MAP.get(work_type_raw, "Unknown")
+    # Actor does not expose work mode directly in search results; enrich from description
+    work_mode = "Unknown"
 
-    description = item.get("description", item.get("jobDescription", ""))[:2000]
+    # Actor uses 'descriptionText' for plain-text description
+    description = item.get("descriptionText", item.get("description", ""))[:2000]
+
+    posted_date = item.get("postedAt", "")
 
     return JobPosting(
         company_name=best_match,
@@ -68,10 +71,11 @@ def _parse_linkedin_item(item: dict, company_names: list[str]) -> JobPosting | N
         job_url=url,
         source=SOURCE,
         raw_description=description,
+        posted_date=posted_date or None,
     )
 
 
-async def run(timeout: int = 30) -> list[JobPosting]:
+async def run(timeout: int = 300) -> list[JobPosting]:
     """
     Run 8 Israel-wide role queries via Apify using pre-built LinkedIn search URLs.
     Each query returns up to 25 results; filtered client-side by company name.
