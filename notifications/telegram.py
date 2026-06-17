@@ -1,22 +1,117 @@
-"""
-Telegram notifier — stub for Phase 4.
-Full implementation in Phase 5.
-"""
 import logging
+import os
+
+import httpx
 
 from storage.models import JobPosting, RunSummary
 
 logger = logging.getLogger(__name__)
 
+STARS = {
+    (0.9, 1.0): "★★★★★",
+    (0.7, 0.9): "★★★★☆",
+    (0.5, 0.7): "★★★☆☆",
+    (0.3, 0.5): "★★☆☆☆",
+    (0.0, 0.3): "★☆☆☆☆",
+}
 
-async def send_instant_alert(job: JobPosting) -> None:
-    logger.debug("[telegram] send_instant_alert stub for: %s @ %s", job.title, job.company_name)
+WORK_MODE_ICONS = {
+    "In Office": "🏢",
+    "Hybrid": "🔀",
+    "Remote": "🏠",
+    "Unknown": "📍",
+}
 
 
-async def send_digest(summary: RunSummary) -> None:
-    logger.debug("[telegram] send_digest stub — %d new jobs", summary.jobs_new)
+def _stars(score: float) -> str:
+    for (low, high), label in STARS.items():
+        if low <= score <= high:
+            return label
+    return "★☆☆☆☆"
 
 
-async def send_message(text: str) -> bool:
-    logger.debug("[telegram] send_message stub: %s", text[:80])
-    return True
+async def send_message(text: str, timeout: int = 10) -> bool:
+    """Send a Telegram message. Returns True on success, False on any failure. Never raises."""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
+    if not bot_token or not chat_id:
+        logger.warning("[telegram] BOT_TOKEN or CHAT_ID not set — skipping message")
+        return False
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                json={"chat_id": chat_id, "text": text, "parse_mode": "HTML"},
+            )
+            if resp.status_code == 200:
+                return True
+            logger.error("[telegram] Send failed HTTP %s: %s", resp.status_code, resp.text[:200])
+            return False
+    except httpx.TimeoutException as e:
+        logger.error("[telegram] Timeout sending message: %s", e)
+        return False
+    except httpx.RequestError as e:
+        logger.error("[telegram] Request error sending message: %s", e)
+        return False
+
+
+async def send_instant_alert(job: JobPosting) -> bool:
+    """Send instant alert for a high-scoring new job (score ≥ TELEGRAM_ALERT_THRESHOLD)."""
+    threshold = float(os.getenv("TELEGRAM_ALERT_THRESHOLD", "0.7"))
+    if job.relevance_score < threshold:
+        return False
+
+    icon = WORK_MODE_ICONS.get(job.work_mode, "📍")
+    location_str = f"{job.city or job.location_raw or 'Israel'} · {job.work_mode}"
+
+    text = (
+        f"🔔 <b>New job match!</b>\n\n"
+        f"📌 {job.title}\n"
+        f"🏢 {job.company_name}\n"
+        f"📍 {location_str}\n"
+        f"⭐ Score: {job.relevance_score:.2f} · Source: {job.source.replace('_', ' ').title()}\n\n"
+        f"🔗 {job.job_url}"
+    )
+    return await send_message(text)
+
+
+async def send_digest(summary: RunSummary) -> bool:
+    """Send end-of-run digest with top matches, cost, and error count."""
+    from datetime import datetime
+
+    try:
+        dt = datetime.fromisoformat(summary.started_at.replace("Z", "+00:00"))
+        date_str = dt.strftime("%a %d %b %Y · %H:%M")
+    except (ValueError, AttributeError):
+        date_str = summary.started_at[:16]
+
+    sources_line = "  ".join(
+        f"{src}: {count}" for src, count in summary.sources.items() if count > 0
+    )
+
+    cost_str = ""
+    if summary.estimated_cost:
+        total = summary.estimated_cost.get("total", 0)
+        cost_str = f"\n💰 Est. cost: ~${total:.2f}"
+
+    expired_str = f"  🗑 {summary.jobs_expired} expired" if summary.jobs_expired else ""
+
+    status_icon = "✅" if summary.status == "success" else "⚠️" if summary.status == "partial" else "❌"
+
+    text = (
+        f"📊 <b>IL Job Scraper — Run complete</b>\n"
+        f"{date_str}\n\n"
+        f"{status_icon} {summary.jobs_new} new jobs found{expired_str}\n"
+        f"{sources_line}"
+        f"{cost_str}"
+    )
+
+    if summary.errors > 0:
+        text += f"\n⚠️ {summary.errors} scrape errors — check errors.log"
+
+    return await send_message(text)
+
+
+async def send_test_ping() -> bool:
+    """Send a test message to verify Telegram connectivity."""
+    return await send_message("✅ IL Job Scraper — Telegram test ping OK")

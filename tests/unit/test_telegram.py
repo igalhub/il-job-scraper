@@ -1,0 +1,148 @@
+import pytest
+import respx
+import httpx
+
+from notifications.telegram import send_instant_alert, send_digest, send_message, send_test_ping
+from storage.models import JobPosting, RunSummary
+
+
+def make_job(**kwargs) -> JobPosting:
+    defaults = dict(
+        company_name="monday.com",
+        title="DevOps Engineer",
+        job_url="https://monday.com/jobs/1",
+        source="linkedin",
+        city="Tel Aviv",
+        region="central",
+        work_mode="Hybrid",
+        relevance_score=0.85,
+    )
+    defaults.update(kwargs)
+    return JobPosting(**defaults)
+
+
+def make_summary(**kwargs) -> RunSummary:
+    defaults = dict(
+        started_at="2026-06-17T08:00:00Z",
+        completed_at="2026-06-17T08:04:00Z",
+        jobs_found=50,
+        jobs_new=10,
+        errors=0,
+        status="success",
+        sources={"linkedin": 25, "alljobs": 15, "careers_page": 10},
+    )
+    defaults.update(kwargs)
+    return RunSummary(**defaults)
+
+
+# ── send_message ──────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_send_message_returns_false_when_no_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    assert await send_message("hello") is False
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_send_message_returns_true_on_200(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+    assert await send_message("hello") is True
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_send_message_returns_false_on_http_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        return_value=httpx.Response(429, text="Too Many Requests")
+    )
+    assert await send_message("hello") is False
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_send_message_returns_false_on_timeout(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=httpx.TimeoutException("timeout")
+    )
+    assert await send_message("hello") is False
+
+
+# ── send_instant_alert ────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_instant_alert_skipped_below_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_ALERT_THRESHOLD", "0.7")
+    job = make_job(relevance_score=0.5)
+    result = await send_instant_alert(job)
+    assert result is False
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_instant_alert_sent_above_threshold(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    monkeypatch.setenv("TELEGRAM_ALERT_THRESHOLD", "0.7")
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+    job = make_job(relevance_score=0.87)
+    result = await send_instant_alert(job)
+    assert result is True
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_instant_alert_contains_job_details(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    monkeypatch.setenv("TELEGRAM_ALERT_THRESHOLD", "0.7")
+
+    sent_bodies: list[dict] = []
+
+    def capture(request, *args, **kwargs):
+        import json
+        sent_bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(side_effect=capture)
+    job = make_job(relevance_score=0.9)
+    await send_instant_alert(job)
+
+    assert sent_bodies, "No message was sent"
+    text = sent_bodies[0]["text"]
+    assert "DevOps Engineer" in text
+    assert "monday.com" in text
+    assert "Tel Aviv" in text
+
+
+# ── send_digest ───────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_digest_sent_on_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        return_value=httpx.Response(200, json={"ok": True})
+    )
+    result = await send_digest(make_summary())
+    assert result is True
+
+
+@pytest.mark.asyncio
+async def test_digest_returns_false_when_no_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("TELEGRAM_BOT_TOKEN", raising=False)
+    monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
+    result = await send_digest(make_summary())
+    assert result is False
