@@ -1,8 +1,8 @@
 [Unit]
-Description=Run IL Job Scraper on Monday and Wednesday at 08:00
+Description=Run IL Job Scraper on Sunday, Tuesday, and Thursday at 08:00
 
 [Timer]
-OnCalendar=Mon,Wed *-*-* 08:00:00
+OnCalendar=Sun,Tue,Thu *-*-* 08:00:00
 Persistent=true
 Unit=il-job-scraper.service
 

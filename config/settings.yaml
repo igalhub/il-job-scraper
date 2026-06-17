@@ -1,5 +1,5 @@
 schedule:
-  run_days: [monday, wednesday]
+  run_days: [sunday, tuesday, thursday]
   run_time: "08:00"
 
 telegram:
@@ -13,13 +13,13 @@ geo:
 scraping:
   max_concurrent_companies: 5
   max_playwright_pages: 5
-  max_linkedin_results_per_query: 25
+  max_linkedin_results_per_query: 50
   request_delay_min: 2.0
   request_delay_max: 3.0
   max_companies_total: 200
 
 scoring:
-  model: claude-haiku-4-5
+  model: claude-sonnet-4-6
   max_tokens: 500
   batch_size: 20
   default_score: 0.5
