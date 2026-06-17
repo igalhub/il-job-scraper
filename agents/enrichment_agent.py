@@ -204,7 +204,9 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
     model = os.getenv("CLAUDE_SCORING_MODEL", settings_model)
     client = anthropic.AsyncAnthropic(api_key=api_key)
     settings = load_settings()
-    batch_size = settings.get("scoring", {}).get("batch_size", 20)
+    scoring_cfg = settings.get("scoring", {})
+    batch_size = scoring_cfg.get("batch_size", 20)
+    max_tokens = scoring_cfg.get("max_tokens", 1024)
 
     scored: list[JobPosting] = []
     for i in range(0, len(jobs), batch_size):
@@ -222,7 +224,7 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
         try:
             resp = await client.messages.create(
                 model=model,
-                max_tokens=500,
+                max_tokens=max_tokens,
                 system=[
                     {
                         "type": "text",
@@ -248,7 +250,10 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
             logger.error("[enrichment] Haiku API error (batch %d): %s", i // batch_size, e)
             scored.extend(job.model_copy(update={"relevance_score": 0.5}) for job in batch)
         except (json.JSONDecodeError, KeyError, ValueError) as e:
-            logger.error("[enrichment] Score parse error (batch %d): %s", i // batch_size, e)
+            logger.error(
+                "[enrichment] Score parse error (batch %d): %s | raw=%r",
+                i // batch_size, e, raw[:200] if "raw" in dir() else "<not set>",
+            )
             scored.extend(job.model_copy(update={"relevance_score": 0.5}) for job in batch)
 
     return scored
@@ -266,8 +271,10 @@ def compute_rank_score(job: JobPosting) -> float:
     if job.posted_date:
         try:
             posted = datetime.fromisoformat(job.posted_date.replace("Z", "+00:00"))
+            if posted.tzinfo is None:
+                posted = posted.replace(tzinfo=timezone.utc)
             days_old = max(0, (datetime.now(timezone.utc) - posted).days)
-        except ValueError:
+        except (ValueError, TypeError):
             pass
 
     recency_factor = max(floor, 1.0 - days_old * decay)

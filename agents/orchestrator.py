@@ -82,7 +82,8 @@ async def run(
 
         if single_agent == "linkedin" or single_agent is None:
             if not single_company:  # LinkedIn queries are not per-company
-                linkedin_jobs = await linkedin_agent.run(timeout=timeout)
+                # Apify actor takes 2-3 min per query; ignore the page-scraping timeout
+                linkedin_jobs = await linkedin_agent.run(timeout=300)
                 all_jobs.extend(linkedin_jobs)
                 sources["linkedin"] = len(linkedin_jobs)
 
