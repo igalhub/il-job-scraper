@@ -213,13 +213,13 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
         batch = jobs[i: i + batch_size]
         batch_input = [
             {
-                "job_id": j.job_url,
+                "job_id": str(idx),
                 "title": j.title,
                 "company": j.company_name,
                 "location": j.location_raw,
                 "description": j.raw_description[:500],
             }
-            for j in batch
+            for idx, j in enumerate(batch)
         ]
         try:
             resp = await client.messages.create(
@@ -242,8 +242,8 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
                 raw = raw[start : end + 1]
             scores: list[dict] = json.loads(raw)
             score_map = {s["job_id"]: float(s["score"]) for s in scores}
-            for job in batch:
-                score = score_map.get(job.job_url, 0.5)
+            for idx, job in enumerate(batch):
+                score = score_map.get(str(idx), 0.5)
                 score = max(0.0, min(1.0, score))
                 scored.append(job.model_copy(update={"relevance_score": score}))
         except (anthropic.APIError, anthropic.APIConnectionError, anthropic.RateLimitError) as e:

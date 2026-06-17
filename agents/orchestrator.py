@@ -8,10 +8,10 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config.loader import get_active_companies, load_settings
+from config.loader import get_active_companies, load_companies, load_settings
 from logging_config import log_scrape_error
 from scrapers.playwright_scraper import close_browser
-from storage.db import DB_PATH, write_run
+from storage.db import DB_PATH, seed_companies, write_run
 from storage.models import JobPosting, RunSummary
 
 logger = logging.getLogger(__name__)
@@ -68,6 +68,8 @@ async def run(
     sources: dict[str, int] = {}
 
     try:
+        seed_companies(load_companies(), db_path)
+
         companies = get_active_companies()
         if single_company:
             companies = [c for c in companies if c["name"].lower() == single_company.lower()]
