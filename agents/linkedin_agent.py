@@ -1,5 +1,7 @@
 """
-LinkedIn Agent — queries Apify LinkedIn Jobs Scraper with 8 Israel-wide role queries.
+LinkedIn Agent — queries Apify LinkedIn Jobs Scraper with 8 pre-built Israel search URLs.
+URLs are read from config/linkedin_urls.yaml; location is baked into each URL to bypass
+the broken geoid filter (April 2026 Apify bug).
 Filters results client-side by fuzzy company name match (threshold 85%).
 """
 import asyncio
@@ -7,9 +9,9 @@ import logging
 
 from thefuzz import fuzz
 
-from config.loader import get_role_keywords, load_companies, load_settings
+from config.loader import get_linkedin_urls, load_companies, load_settings
 from logging_config import log_scrape_error
-from mcp.apify_client import ApifyError, run_linkedin_jobs
+from mcp.apify_client import ApifyError, run_linkedin_jobs_by_url
 from storage.models import JobPosting
 
 logger = logging.getLogger(__name__)
@@ -71,25 +73,24 @@ def _parse_linkedin_item(item: dict, company_names: list[str]) -> JobPosting | N
 
 async def run(timeout: int = 30) -> list[JobPosting]:
     """
-    Run 8 Israel-wide role keyword queries via Apify.
+    Run 8 Israel-wide role queries via Apify using pre-built LinkedIn search URLs.
     Each query returns up to 25 results; filtered client-side by company name.
     Skips (logs + continues) on ApifyError after retry exhausted.
     """
-    role_keywords = get_role_keywords()
+    role_urls = get_linkedin_urls()
     company_names = [c["name"] for c in load_companies()]
     settings = load_settings()
     max_results = settings.get("scraping", {}).get("max_linkedin_results_per_query", 25)
 
     all_jobs: list[JobPosting] = []
 
-    # One query per role category (8 total) — uses first keyword as representative
-    for role_cat, keywords in role_keywords.items():
-        primary_keyword = keywords[0]
-        print(f"[LinkedIn] Querying {role_cat}: '{primary_keyword}'...")
+    for role_cat, entry in role_urls.items():
+        search_url = entry["url"]
+        label = entry.get("label", role_cat)
+        print(f"[LinkedIn] Querying {role_cat}: '{label}'...")
         try:
-            items = await run_linkedin_jobs(
-                keyword=primary_keyword,
-                location="Israel",
+            items = await run_linkedin_jobs_by_url(
+                search_url=search_url,
                 max_results=max_results,
                 timeout=timeout,
             )
@@ -101,11 +102,11 @@ async def run(timeout: int = 30) -> list[JobPosting]:
                     matched += 1
             logger.info(
                 "[linkedin] '%s' → %d results, %d matched companies",
-                primary_keyword, len(items), matched,
+                label, len(items), matched,
             )
         except ApifyError as e:
             log_scrape_error("linkedin_agent", role_cat, e)
-            logger.warning("[linkedin] Skipping '%s' after retry exhausted", primary_keyword)
+            logger.warning("[linkedin] Skipping '%s' after retry exhausted", label)
         except Exception as e:
             log_scrape_error("linkedin_agent", role_cat, e)
 

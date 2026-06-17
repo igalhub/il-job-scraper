@@ -238,6 +238,43 @@ def set_scraper(
     typer.echo(f"Set {company} scraper to '{mode}'")
 
 
+# ── verify-linkedin ───────────────────────────────────────────────────────
+
+@app.command(name="verify-linkedin")
+def verify_linkedin() -> None:
+    """Check each LinkedIn search URL returns results (does not call Apify — opens URLs only)."""
+    import httpx
+    from config.loader import get_linkedin_urls
+
+    role_urls = get_linkedin_urls()
+    typer.echo(f"Verifying {len(role_urls)} LinkedIn search URLs...\n")
+    ok = 0
+    fail = 0
+    for role_cat, entry in role_urls.items():
+        url = entry["url"]
+        label = entry.get("label", role_cat)
+        try:
+            resp = httpx.get(
+                url,
+                headers={"User-Agent": "Mozilla/5.0"},
+                follow_redirects=True,
+                timeout=10,
+            )
+            if resp.status_code == 200:
+                typer.echo(f"  ✓ {label:35s} {resp.status_code}")
+                ok += 1
+            else:
+                typer.echo(f"  ✗ {label:35s} HTTP {resp.status_code}")
+                fail += 1
+        except httpx.RequestError as e:
+            typer.echo(f"  ✗ {label:35s} ERROR: {e}")
+            fail += 1
+
+    typer.echo(f"\nResults: {ok} reachable, {fail} failed")
+    if fail:
+        typer.echo("Open failed URLs in an incognito browser to inspect manually.")
+
+
 # ── telegram ──────────────────────────────────────────────────────────────
 
 @app.command()
