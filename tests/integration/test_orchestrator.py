@@ -2,6 +2,7 @@
 Integration tests for the Orchestrator.
 All agents, DB, and Telegram are mocked — no live scraping or API calls.
 """
+import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -139,6 +140,60 @@ async def test_success_sends_digest(tmp_db: Path) -> None:
     assert summary.status == "success"
     assert len(digests_sent) == 1
     assert digests_sent[0].jobs_new == len(FAKE_JOBS)
+
+
+@pytest.mark.asyncio
+async def test_run_record_includes_cost_estimate(tmp_db: Path) -> None:
+    """Final run record's estimated_cost JSON contains 'apify' and 'claude' keys."""
+    write_calls: list[dict] = []
+
+    def capture_write(run: dict, db_path: Path) -> int:
+        write_calls.append(run)
+        return 1
+
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=FAKE_JOBS), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock,
+               return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
+         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", side_effect=capture_write):
+        from agents.orchestrator import run as orch_run
+        await orch_run(db_path=tmp_db)
+
+    final_call = write_calls[-1]
+    cost = json.loads(final_call["estimated_cost"])
+    assert "apify" in cost
+    assert "claude" in cost
+
+
+@pytest.mark.asyncio
+async def test_run_record_includes_expired_count(tmp_db: Path) -> None:
+    """Run record schema includes jobs_expired as a non-negative integer."""
+    write_calls: list[dict] = []
+
+    def capture_write(run: dict, db_path: Path) -> int:
+        write_calls.append(run)
+        return 1
+
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=FAKE_JOBS), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock,
+               return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
+         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", side_effect=capture_write):
+        from agents.orchestrator import run as orch_run
+        await orch_run(db_path=tmp_db)
+
+    final_call = write_calls[-1]
+    assert "jobs_expired" in final_call
+    assert isinstance(final_call["jobs_expired"], int)
+    assert final_call["jobs_expired"] >= 0
 
 
 @pytest.mark.asyncio

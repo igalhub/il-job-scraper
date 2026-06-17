@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.11: Section 12 test count updated — 197 → 202 (added 5 specced-but-missing tests: test_jira_admin_mid_discarded, test_rank_score_central_boost, test_rank_score_recency_decay, test_run_record_includes_cost_estimate, test_run_record_includes_expired_count).
 - v6.10: Section 12 test count updated — 193 → 197 (added test_startup.py, 4 tests).
 - v6.9: Section 2.3 file tree updated — added `docs/SPEC.md` entry (was missing from external brief; already present in repo).
 - v6.8: Section 3.4, Section 11, and Section 17 paths corrected — `igalhub` → `igalv` (Linux user vs GitHub org confusion).
@@ -401,7 +402,7 @@ il-job-scraper/
 │   │   ├── test_enrichment.py
 │   │   ├── test_db.py
 │   │   ├── test_telegram.py
-│   │   ├── test_startup.py            # ⚠ pending — not yet written
+│   │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
 │   │   └── test_cli.py                # 5 tests
 │   ├── integration/
 │   │   ├── test_careers_agent.py
@@ -1279,7 +1280,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. Testing Suite
 
-Current: 197 tests passing (as of v6.9). Test specs below serve as documentation and
+Current: 202 tests passing (as of v6.11). Test specs below serve as documentation and
 regression reference. All tests must pass before any change merges to main.
 
 ### Structure
@@ -1292,7 +1293,7 @@ tests/
 │   ├── test_enrichment.py
 │   ├── test_db.py
 │   ├── test_telegram.py
-│   ├── test_startup.py            # ⚠ pending — not yet written
+│   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
 │   └── test_cli.py                # 5 tests — mark, dashboard filter, stats, verify
 ├── integration/
 │   ├── test_careers_agent.py

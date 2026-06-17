@@ -1,8 +1,10 @@
 """
 Geo resolution tests matching the brief's test spec exactly.
 """
+from datetime import datetime, timedelta, timezone
+
 import pytest
-from agents.enrichment_agent import resolve_geo
+from agents.enrichment_agent import compute_rank_score, resolve_geo
 from storage.models import JobPosting
 
 
@@ -89,3 +91,22 @@ def test_raanana_is_central() -> None:
     result = resolve_geo(job)
     assert result is not None
     assert result.region == "central"
+
+
+def test_rank_score_central_boost() -> None:
+    today = datetime.now(timezone.utc).isoformat()
+    central = make_job(region="central", relevance_score=0.8, posted_date=today,
+                       job_url="https://acme.com/job/central")
+    other = make_job(region="north", relevance_score=0.8, posted_date=today,
+                     job_url="https://acme.com/job/north")
+    assert compute_rank_score(central) > compute_rank_score(other)
+
+
+def test_rank_score_recency_decay() -> None:
+    today = datetime.now(timezone.utc).isoformat()
+    old = (datetime.now(timezone.utc) - timedelta(days=14)).isoformat()
+    fresh = make_job(region="north", relevance_score=0.8, posted_date=today,
+                     job_url="https://acme.com/job/fresh")
+    stale = make_job(region="north", relevance_score=0.8, posted_date=old,
+                     job_url="https://acme.com/job/stale")
+    assert compute_rank_score(fresh) > compute_rank_score(stale)
