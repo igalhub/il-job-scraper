@@ -91,12 +91,13 @@ async def run_linkedin_jobs(
 async def run_linkedin_jobs_by_url(
     search_url: str,
     max_results: int = 25,
-    timeout: int = 30,
+    timeout: int = 300,
 ) -> list[dict]:
     """
     Run the Apify LinkedIn Jobs Scraper Actor using a pre-built search URL.
     Location is baked into the URL (bypasses the broken geoid filter, April 2026).
-    Actor input uses searchUrls + scrapeCompany: false to reduce latency and cost.
+    urls must be plain strings (not objects); actor field name is 'urls' not 'searchUrls'.
+    Timeout is 300s — LinkedIn scraping takes 2-3 min per query.
     Retries once after 30s on Actor error. Raises ApifyError on second failure.
     """
     token = os.getenv("APIFY_TOKEN")
@@ -104,9 +105,8 @@ async def run_linkedin_jobs_by_url(
         raise ApifyError("APIFY_TOKEN is not set")
 
     run_input = {
-        "searchUrls": [{"url": search_url}],
+        "urls": [search_url],
         "maxJobs": max_results,
-        "scrapeCompany": False,
     }
 
     for attempt in range(2):
