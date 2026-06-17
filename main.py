@@ -160,23 +160,66 @@ def backup() -> None:
     typer.echo(f"Backup saved: {dest} ({size_mb:.1f} MB)")
 
 
-# ── verify-comeet ─────────────────────────────────────────────────────────
+# ── verify-greenhouse ─────────────────────────────────────────────────────
 
-@app.command(name="verify-comeet")
-def verify_comeet() -> None:
-    """Validate all Comeet slugs from companies.yaml against live URLs."""
+@app.command(name="verify-greenhouse")
+def verify_greenhouse() -> None:
+    """Validate all Greenhouse slugs via the public API."""
     from config.loader import load_companies
-    from scrapers.comeet import verify_all_slugs
+    from scrapers.greenhouse import verify_slug
 
-    companies = load_companies()
-    comeet_companies = [c for c in companies if c.get("comeet_slug")]
-    typer.echo(f"Verifying {len(comeet_companies)} Comeet slugs...\n")
-    results = asyncio.run(verify_all_slugs(companies))
+    companies = [c for c in load_companies() if c.get("greenhouse_slug")]
+    typer.echo(f"Verifying {len(companies)} Greenhouse slugs...\n")
+
+    async def _run() -> dict[str, bool]:
+        import asyncio as _asyncio
+        results = {}
+        for c in companies:
+            slug = c["greenhouse_slug"]
+            ok = await verify_slug(slug)
+            status = "✓" if ok else "✗"
+            typer.echo(f"  {status} {c['name']:30s} ({slug})")
+            results[c["name"]] = ok
+            await _asyncio.sleep(0.3)
+        return results
+
+    results = asyncio.run(_run())
     ok = sum(1 for v in results.values() if v)
     fail = len(results) - ok
     typer.echo(f"\nResults: {ok} OK, {fail} FAILED")
     if fail:
-        typer.echo("Failed companies fall back to LinkedIn/AllJobs sources automatically.")
+        typer.echo("Failed slugs fall back to LinkedIn/AllJobs automatically.")
+
+
+# ── verify-lever ──────────────────────────────────────────────────────────
+
+@app.command(name="verify-lever")
+def verify_lever() -> None:
+    """Validate all Lever slugs via the public API."""
+    from config.loader import load_companies
+    from scrapers.lever import verify_slug
+
+    companies = [c for c in load_companies() if c.get("lever_slug")]
+    typer.echo(f"Verifying {len(companies)} Lever slugs...\n")
+
+    async def _run() -> dict[str, bool]:
+        import asyncio as _asyncio
+        results = {}
+        for c in companies:
+            slug = c["lever_slug"]
+            ok = await verify_slug(slug)
+            status = "✓" if ok else "✗"
+            typer.echo(f"  {status} {c['name']:30s} ({slug})")
+            results[c["name"]] = ok
+            await _asyncio.sleep(0.3)
+        return results
+
+    results = asyncio.run(_run())
+    ok = sum(1 for v in results.values() if v)
+    fail = len(results) - ok
+    typer.echo(f"\nResults: {ok} OK, {fail} FAILED")
+    if fail:
+        typer.echo("Failed slugs fall back to LinkedIn/AllJobs automatically.")
 
 
 # ── company management ────────────────────────────────────────────────────
