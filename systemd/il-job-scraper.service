@@ -1,15 +1,15 @@
 [Unit]
-Description=IL Job Scraper — twice-weekly job scraper
+Description=IL Job Scraper — three-times-weekly job scraper (Sun/Tue/Thu)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=%YOUR_USERNAME%
-WorkingDirectory=/home/%YOUR_USERNAME%/il-job-scraper
-EnvironmentFile=/home/%YOUR_USERNAME%/il-job-scraper/.env
-ExecStart=/home/%YOUR_USERNAME%/il-job-scraper/.venv/bin/python main.py run --dashboard
-ExecStartPost=/home/%YOUR_USERNAME%/il-job-scraper/.venv/bin/python main.py backup
+User=igalv
+WorkingDirectory=/home/igalv/il-job-scraper
+EnvironmentFile=/home/igalv/il-job-scraper/.env
+ExecStart=/home/igalv/il-job-scraper/.venv/bin/python main.py run --dashboard
+ExecStartPost=/home/igalv/il-job-scraper/.venv/bin/python main.py backup
 StandardOutput=journal
 StandardError=journal
 
