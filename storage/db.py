@@ -255,6 +255,24 @@ def write_run(run: dict, db_path: Path = DB_PATH) -> int:
         conn.close()
 
 
+def get_job_by_id(job_id: int, db_path: Path = DB_PATH) -> dict | None:
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            """
+            SELECT j.id, j.title, c.name AS company_name,
+                   j.job_url, j.raw_description,
+                   j.role_category, j.city, j.work_mode, j.relevance_score
+            FROM jobs j LEFT JOIN companies c ON j.company_id = c.id
+            WHERE j.id = ?
+            """,
+            (job_id,),
+        ).fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+
 def get_company_id(name: str, db_path: Path = DB_PATH) -> int | None:
     conn = get_connection(db_path)
     try:
