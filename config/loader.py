@@ -28,8 +28,12 @@ def get_active_companies() -> list[dict]:
     return [c for c in load_companies() if c.get("active", True) is not False]
 
 
-def get_comeet_companies() -> list[dict]:
-    return [c for c in load_companies() if c.get("comeet_slug")]
+def get_greenhouse_companies() -> list[dict]:
+    return [c for c in load_companies() if c.get("greenhouse_slug")]
+
+
+def get_lever_companies() -> list[dict]:
+    return [c for c in load_companies() if c.get("lever_slug")]
 
 
 def get_linkedin_only_companies() -> list[str]:
