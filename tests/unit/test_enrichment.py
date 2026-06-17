@@ -61,6 +61,13 @@ def test_dedup_different_companies_kept() -> None:
     assert len(result) == 2
 
 
+def test_dedup_source_priority_linkedin_over_careers_page() -> None:
+    job_li = make_job(source="linkedin", job_url="https://acme.com/job/99")
+    job_cp = make_job(source="careers_page", job_url="https://acme.com/job/99")
+    result = deduplicate([job_cp, job_li])
+    assert result[0].source == "linkedin"
+
+
 def test_dedup_source_priority_linkedin_over_alljobs() -> None:
     job_li = make_job(source="linkedin", job_url="https://linkedin.com/job/1")
     job_aj = make_job(source="alljobs", job_url="https://linkedin.com/job/1")
