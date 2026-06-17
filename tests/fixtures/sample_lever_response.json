@@ -1,0 +1,26 @@
+[
+  {
+    "text": "Junior DevOps Engineer",
+    "categories": {"location": "Tel Aviv, Israel", "team": "Engineering"},
+    "hostedUrl": "https://jobs.lever.co/appsflyer/abc-123",
+    "id": "abc-123"
+  },
+  {
+    "text": "IT Operations Engineer",
+    "categories": {"location": "Herzliya, Israel", "team": "IT"},
+    "hostedUrl": "https://jobs.lever.co/appsflyer/def-456",
+    "id": "def-456"
+  },
+  {
+    "text": "Product Designer",
+    "categories": {"location": "Tel Aviv, Israel", "team": "Design"},
+    "hostedUrl": "https://jobs.lever.co/appsflyer/ghi-789",
+    "id": "ghi-789"
+  },
+  {
+    "text": "DevOps Engineer",
+    "categories": {"location": "London, UK", "team": "Engineering"},
+    "hostedUrl": "https://jobs.lever.co/appsflyer/jkl-012",
+    "id": "jkl-012"
+  }
+]

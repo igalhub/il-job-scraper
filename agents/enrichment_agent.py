@@ -19,9 +19,10 @@ logger = logging.getLogger(__name__)
 SOURCE_PRIORITY = {
     "careers_page": 0,
     "linkedin": 1,
-    "comeet": 2,
-    "alljobs": 3,
-    "drushim": 4,
+    "greenhouse": 2,
+    "lever": 3,
+    "alljobs": 4,
+    "drushim": 5,
 }
 
 SCORING_SYSTEM_PROMPT = """You are a job relevance scorer for a job seeker in Israel with this profile:

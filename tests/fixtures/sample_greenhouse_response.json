@@ -1,0 +1,28 @@
+{
+  "jobs": [
+    {
+      "title": "DevOps Engineer",
+      "location": {"name": "Tel Aviv, Israel"},
+      "absolute_url": "https://boards.greenhouse.io/wiz/jobs/1001",
+      "id": 1001
+    },
+    {
+      "title": "Senior Platform Engineer",
+      "location": {"name": "Herzliya, Israel"},
+      "absolute_url": "https://boards.greenhouse.io/wiz/jobs/1002",
+      "id": 1002
+    },
+    {
+      "title": "Data Scientist",
+      "location": {"name": "Tel Aviv, Israel"},
+      "absolute_url": "https://boards.greenhouse.io/wiz/jobs/1003",
+      "id": 1003
+    },
+    {
+      "title": "Site Reliability Engineer",
+      "location": {"name": "New York, USA"},
+      "absolute_url": "https://boards.greenhouse.io/wiz/jobs/1004",
+      "id": 1004
+    }
+  ]
+}

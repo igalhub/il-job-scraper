@@ -12,7 +12,7 @@ class JobPosting(BaseModel):
     work_mode: str = "Unknown"
     geo_confirmed: bool = False
     job_url: str
-    source: str  # careers_page | linkedin | alljobs | drushim | comeet
+    source: str  # careers_page | linkedin | greenhouse | lever | alljobs | drushim
     posted_date: Optional[str] = None
     seniority: str = "unknown"
     role_category: str = ""
@@ -22,7 +22,7 @@ class JobPosting(BaseModel):
     @field_validator("source")
     @classmethod
     def validate_source(cls, v: str) -> str:
-        valid = {"careers_page", "linkedin", "alljobs", "drushim", "comeet"}
+        valid = {"careers_page", "linkedin", "greenhouse", "lever", "alljobs", "drushim"}
         if v not in valid:
             raise ValueError(f"source must be one of {valid}, got '{v}'")
         return v

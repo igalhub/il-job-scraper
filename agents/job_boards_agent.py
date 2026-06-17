@@ -1,11 +1,11 @@
 """
-Job Boards Agent — runs AllJobs, Drushim, and Comeet scrapers concurrently.
+Job Boards Agent — runs AllJobs, Drushim, Greenhouse, and Lever scrapers concurrently.
 """
 import asyncio
 import logging
 
-from config.loader import get_comeet_companies, get_role_keywords
-from scrapers import alljobs, comeet, drushim
+from config.loader import get_greenhouse_companies, get_lever_companies, get_role_keywords
+from scrapers import alljobs, drushim, greenhouse, lever
 from storage.models import JobPosting
 
 logger = logging.getLogger(__name__)
@@ -41,25 +41,49 @@ async def _run_drushim(timeout: int) -> list[JobPosting]:
         return []
 
 
-async def _run_comeet(timeout: int) -> list[JobPosting]:
-    comeet_companies = get_comeet_companies()
-    if not comeet_companies:
+async def _run_greenhouse(timeout: int) -> list[JobPosting]:
+    companies = get_greenhouse_companies()
+    if not companies:
         return []
 
     tasks = [
-        comeet.scrape(c["name"], c["comeet_slug"], timeout=timeout)
-        for c in comeet_companies
+        greenhouse.scrape(c["name"], c["greenhouse_slug"], timeout=timeout)
+        for c in companies
     ]
     try:
         results = await asyncio.gather(*tasks, return_exceptions=True)
     except Exception as e:
-        logger.error("[job_boards] Comeet gather failed: %s", e)
+        logger.error("[job_boards] Greenhouse gather failed: %s", e)
         return []
 
     all_jobs: list[JobPosting] = []
     for r in results:
         if isinstance(r, Exception):
-            logger.error("[job_boards] Comeet scrape task error: %s", r)
+            logger.error("[job_boards] Greenhouse scrape task error: %s", r)
+        else:
+            all_jobs.extend(r)
+    return all_jobs
+
+
+async def _run_lever(timeout: int) -> list[JobPosting]:
+    companies = get_lever_companies()
+    if not companies:
+        return []
+
+    tasks = [
+        lever.scrape(c["name"], c["lever_slug"], timeout=timeout)
+        for c in companies
+    ]
+    try:
+        results = await asyncio.gather(*tasks, return_exceptions=True)
+    except Exception as e:
+        logger.error("[job_boards] Lever gather failed: %s", e)
+        return []
+
+    all_jobs: list[JobPosting] = []
+    for r in results:
+        if isinstance(r, Exception):
+            logger.error("[job_boards] Lever scrape task error: %s", r)
         else:
             all_jobs.extend(r)
     return all_jobs
@@ -67,17 +91,18 @@ async def _run_comeet(timeout: int) -> list[JobPosting]:
 
 async def run(timeout: int = 30) -> list[JobPosting]:
     """
-    Run AllJobs, Drushim, and Comeet concurrently.
+    Run AllJobs, Drushim, Greenhouse, and Lever concurrently.
     One source failing never stops the others.
     """
-    alljobs_jobs, drushim_jobs, comeet_jobs = await asyncio.gather(
+    alljobs_jobs, drushim_jobs, greenhouse_jobs, lever_jobs = await asyncio.gather(
         _run_alljobs(timeout),
         _run_drushim(timeout),
-        _run_comeet(timeout),
+        _run_greenhouse(timeout),
+        _run_lever(timeout),
     )
-    total = alljobs_jobs + drushim_jobs + comeet_jobs
+    total = alljobs_jobs + drushim_jobs + greenhouse_jobs + lever_jobs
     logger.info(
-        "[job_boards] AllJobs=%d Drushim=%d Comeet=%d Total=%d",
-        len(alljobs_jobs), len(drushim_jobs), len(comeet_jobs), len(total),
+        "[job_boards] AllJobs=%d Drushim=%d Greenhouse=%d Lever=%d Total=%d",
+        len(alljobs_jobs), len(drushim_jobs), len(greenhouse_jobs), len(lever_jobs), len(total),
     )
     return total
