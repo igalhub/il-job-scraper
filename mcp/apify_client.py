@@ -7,7 +7,7 @@ import httpx
 logger = logging.getLogger(__name__)
 
 APIFY_BASE_URL = "https://api.apify.com/v2"
-LINKEDIN_ACTOR_ID = "apify/linkedin-jobs-scraper"
+LINKEDIN_ACTOR_ID = "curious_coder~linkedin-jobs-scraper"
 
 
 class ApifyError(Exception):
