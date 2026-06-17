@@ -1,0 +1,169 @@
+"""
+Orchestrator — coordinates all agents, writes run record, handles failures.
+"""
+import asyncio
+import json
+import logging
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+from config.loader import get_active_companies, load_settings
+from logging_config import log_scrape_error
+from scrapers.playwright_scraper import close_browser
+from storage.db import DB_PATH, write_run
+from storage.models import JobPosting, RunSummary
+
+logger = logging.getLogger(__name__)
+
+
+async def _send_failure_alert(message: str) -> None:
+    """Best-effort Telegram alert on pipeline failure. Never raises."""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "")
+    if not bot_token or not chat_id:
+        return
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=10) as client:
+            await client.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                json={"chat_id": chat_id, "text": message},
+            )
+    except Exception as e:
+        logger.error("[orchestrator] Failed to send Telegram failure alert: %s", e)
+
+
+def _estimate_cost(linkedin_queries: int, new_jobs_scored: int) -> dict:
+    """Rough cost estimate for this run."""
+    settings = load_settings()
+    apify_cost_per_run = settings.get("apify", {}).get("cost_per_run", 0.006)
+    apify_cost = round(linkedin_queries * apify_cost_per_run, 4)
+    # Haiku: ~$0.00025/1K input tokens, ~400 tokens per job batch call
+    haiku_cost = round(new_jobs_scored * 0.0001, 4)
+    return {"apify": apify_cost, "haiku": haiku_cost, "total": round(apify_cost + haiku_cost, 4)}
+
+
+async def run(
+    db_path: Path = DB_PATH,
+    dry_run: bool = False,
+    single_company: str | None = None,
+    single_agent: str | None = None,
+    timeout: int = 30,
+) -> RunSummary:
+    """
+    Full pipeline run.
+    Returns RunSummary. Writes run record to DB (even on failure).
+    Sends Telegram alert on unhandled exception.
+    """
+    from agents import careers_agent, job_boards_agent, linkedin_agent
+    from agents import enrichment_agent
+    from notifications.telegram import send_digest, send_instant_alert
+
+    started_at = datetime.now(timezone.utc).isoformat()
+    run_status = "success"
+    errors = 0
+    all_jobs: list[JobPosting] = []
+    new_count = 0
+    sources: dict[str, int] = {}
+
+    try:
+        companies = get_active_companies()
+        if single_company:
+            companies = [c for c in companies if c["name"].lower() == single_company.lower()]
+            if not companies:
+                logger.warning("[orchestrator] Company '%s' not found", single_company)
+
+        # Run source agents
+        if single_agent == "careers" or single_agent is None:
+            careers_jobs = await careers_agent.run(companies, timeout=timeout)
+            all_jobs.extend(careers_jobs)
+            sources["careers_page"] = len(careers_jobs)
+
+        if single_agent == "linkedin" or single_agent is None:
+            if not single_company:  # LinkedIn queries are not per-company
+                linkedin_jobs = await linkedin_agent.run(timeout=timeout)
+                all_jobs.extend(linkedin_jobs)
+                sources["linkedin"] = len(linkedin_jobs)
+
+        if single_agent == "boards" or single_agent is None:
+            if not single_company:
+                boards_jobs = await job_boards_agent.run(timeout=timeout)
+                all_jobs.extend(boards_jobs)
+                for src in ("alljobs", "drushim", "comeet"):
+                    sources[src] = sum(1 for j in boards_jobs if j.source == src)
+
+        logger.info("[orchestrator] Total raw jobs collected: %d", len(all_jobs))
+
+        # Enrichment + DB write
+        if not dry_run and all_jobs:
+            # Write a provisional run record to get a run_id for expiry tracking
+            provisional_run = {
+                "started_at": started_at,
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+                "jobs_found": len(all_jobs),
+                "jobs_new": 0,
+                "jobs_expired": 0,
+                "errors": errors,
+                "status": "running",
+                "estimated_cost": None,
+                "sources_summary": json.dumps(sources),
+            }
+            run_id = write_run(provisional_run, db_path)
+
+            enriched_jobs, new_count = await enrichment_agent.run(all_jobs, run_id, db_path)
+
+            # Instant Telegram alerts for high-scoring new jobs
+            for job in enriched_jobs:
+                if job.relevance_score >= float(os.getenv("TELEGRAM_ALERT_THRESHOLD", "0.7")):
+                    await send_instant_alert(job)
+
+        elif dry_run:
+            logger.info("[orchestrator] DRY RUN — skipping DB write and Telegram alerts")
+            run_id = 0
+
+    except Exception as exc:
+        run_status = "failed"
+        errors += 1
+        log_scrape_error("orchestrator", "pipeline", exc)
+        msg = f"❌ IL Job Scraper run FAILED\n{type(exc).__name__}: {exc}\nCheck errors.log"
+        await _send_failure_alert(msg)
+
+    finally:
+        await close_browser()
+
+    completed_at = datetime.now(timezone.utc).isoformat()
+    cost = _estimate_cost(
+        linkedin_queries=len(load_settings().get("roles", {}) or {}) or 8,
+        new_jobs_scored=new_count,
+    )
+
+    summary = RunSummary(
+        started_at=started_at,
+        completed_at=completed_at,
+        jobs_found=len(all_jobs),
+        jobs_new=new_count,
+        errors=errors,
+        status=run_status,
+        sources=sources,
+        estimated_cost=cost,
+    )
+
+    if not dry_run:
+        final_run = {
+            "started_at": started_at,
+            "completed_at": completed_at,
+            "jobs_found": len(all_jobs),
+            "jobs_new": new_count,
+            "jobs_expired": 0,
+            "errors": errors,
+            "status": run_status,
+            "estimated_cost": json.dumps(cost),
+            "sources_summary": json.dumps(sources),
+        }
+        write_run(final_run, db_path)
+
+        if run_status == "success":
+            await send_digest(summary)
+
+    return summary
