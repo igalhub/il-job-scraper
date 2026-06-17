@@ -74,7 +74,7 @@ def test_load_settings_has_required_keys() -> None:
     assert "schedule" in settings
     assert "scraping" in settings
     assert "scoring" in settings
-    assert settings["schedule"]["run_days"] == ["monday", "wednesday"]
+    assert settings["schedule"]["run_days"] == ["sunday", "tuesday", "thursday"]
 
 
 def test_get_active_companies_all_active() -> None:
