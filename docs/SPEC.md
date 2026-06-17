@@ -1353,7 +1353,7 @@ def test_seniority_conflict_title_wins():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_geo.py  (12 tests)
+# test_geo.py  (13 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_city_alias_tel_aviv_yafo():
@@ -1397,7 +1397,7 @@ def test_rank_score_recency_decay():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_enrichment.py  (16 tests)
+# test_enrichment.py  (18 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_dedup_exact_url():
@@ -1531,7 +1531,7 @@ def test_playwright_check_passes():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_cli.py  (10 tests)
+# test_cli.py  (5 tests specced below; 10 pass in CI — 5 additional not yet documented here)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_mark_applied_updates_db(runner):
@@ -1580,7 +1580,7 @@ async def test_careers_timeout_respected():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_linkedin_agent.py  (8 tests — integration)
+# test_linkedin_agent.py  (9 tests — integration)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_linkedin_urls_contain_israel():
@@ -1916,7 +1916,7 @@ When ready, the Docker setup is straightforward:
 
 ```dockerfile
 # Dockerfile
-FROM python:3.11-slim
+FROM python:3.12-slim
 RUN apt-get update && apt-get install -y chromium chromium-driver && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY . .
