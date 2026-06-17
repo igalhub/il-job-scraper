@@ -1,7 +1,8 @@
 """
-Integration tests for AllJobs, Drushim, and Comeet scrapers.
+Integration tests for AllJobs, Drushim, Greenhouse, and Lever scrapers.
 All HTTP calls are mocked — no live network requests made.
 """
+import json
 from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -12,10 +13,16 @@ import respx
 
 from scrapers.alljobs import _parse_jobs as alljobs_parse
 from scrapers.drushim import _parse_jobs as drushim_parse
-from scrapers.comeet import _parse_jobs as comeet_parse, scrape as comeet_scrape, verify_slug
+from scrapers.greenhouse import scrape as greenhouse_scrape, verify_slug as gh_verify
+from scrapers.lever import scrape as lever_scrape, verify_slug as lever_verify
 
 FIXTURES = Path(__file__).parent.parent / "fixtures"
 BASE_TS = datetime(2026, 6, 17, 8, 0, 0, tzinfo=timezone.utc)
+
+GH_API = "https://boards-api.greenhouse.io/v1/boards/wiz/jobs"
+GH_BAD_API = "https://boards-api.greenhouse.io/v1/boards/badslug/jobs"
+LEVER_API = "https://api.lever.co/v0/postings/appsflyer?mode=json"
+LEVER_BAD_API = "https://api.lever.co/v0/postings/badslug?mode=json"
 
 
 # ── AllJobs ─────────────────────────────────────────────────────────────────
@@ -83,79 +90,139 @@ def test_drushim_week_ago_resolved() -> None:
     assert platform_job.posted_date == "2026-06-10T08:00:00Z"
 
 
-# ── Comeet ─────────────────────────────────────────────────────────────────
+# ── Greenhouse ───────────────────────────────────────────────────────────────
 
-def test_comeet_parses_english_jobs() -> None:
-    html = (FIXTURES / "sample_comeet.html").read_text()
-    jobs = comeet_parse(html, "AppsFlyer", "https://www.comeet.com/jobs/appsflyer", BASE_TS)
+@pytest.mark.asyncio
+@respx.mock
+async def test_greenhouse_extracts_israel_jobs() -> None:
+    """Greenhouse JSON → jobs with Israel location extracted; non-Israel discarded."""
+    data = json.loads((FIXTURES / "sample_greenhouse_response.json").read_text())
+    respx.get(GH_API).mock(return_value=httpx.Response(200, json=data))
+    jobs = await greenhouse_scrape("Wiz", "wiz", timeout=5)
     titles = [j.title for j in jobs]
     assert "DevOps Engineer" in titles
-    assert "Site Reliability Engineer" in titles
-
-
-def test_comeet_skips_hebrew_titles() -> None:
-    html = (FIXTURES / "sample_comeet.html").read_text()
-    jobs = comeet_parse(html, "AppsFlyer", "https://www.comeet.com/jobs/appsflyer", BASE_TS)
-    assert not any(j.title == "מהנדס פיתוח" for j in jobs)
-
-
-def test_comeet_source_is_comeet() -> None:
-    html = (FIXTURES / "sample_comeet.html").read_text()
-    jobs = comeet_parse(html, "AppsFlyer", "https://www.comeet.com/jobs/appsflyer", BASE_TS)
-    assert all(j.source == "comeet" for j in jobs)
+    # New York job should be filtered out
+    assert not any("New York" in j.location_raw for j in jobs)
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_comeet_scrape_returns_empty_on_404() -> None:
-    respx.get("https://www.comeet.com/jobs/badslug").mock(
-        return_value=httpx.Response(404, text="Not Found")
-    )
-    result = await comeet_scrape("Fake Corp", "badslug", timeout=5)
-    assert result == []
+async def test_greenhouse_filters_non_role_keywords() -> None:
+    """Jobs not matching any role keyword are discarded."""
+    data = json.loads((FIXTURES / "sample_greenhouse_response.json").read_text())
+    respx.get(GH_API).mock(return_value=httpx.Response(200, json=data))
+    jobs = await greenhouse_scrape("Wiz", "wiz", timeout=5)
+    # "Data Scientist" is in the fixture but not a target role keyword
+    assert not any(j.title == "Data Scientist" for j in jobs)
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_comeet_scrape_returns_empty_on_connection_error() -> None:
-    respx.get("https://www.comeet.com/jobs/brokenslug").mock(
-        side_effect=httpx.ConnectError("refused")
-    )
-    result = await comeet_scrape("Broken Corp", "brokenslug", timeout=5)
-    assert result == []
+async def test_greenhouse_source_is_greenhouse() -> None:
+    data = json.loads((FIXTURES / "sample_greenhouse_response.json").read_text())
+    respx.get(GH_API).mock(return_value=httpx.Response(200, json=data))
+    jobs = await greenhouse_scrape("Wiz", "wiz", timeout=5)
+    assert all(j.source == "greenhouse" for j in jobs)
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_comeet_scrape_parses_html_on_200() -> None:
-    html = (FIXTURES / "sample_comeet.html").read_text()
-    respx.get("https://www.comeet.com/jobs/appsflyer").mock(
-        return_value=httpx.Response(200, text=html)
-    )
-    jobs = await comeet_scrape("AppsFlyer", "appsflyer", timeout=5)
-    assert len(jobs) >= 1
-    assert any(j.title == "DevOps Engineer" for j in jobs)
+async def test_greenhouse_invalid_slug_returns_empty() -> None:
+    """404 for unknown slug → empty list, no exception."""
+    respx.get(GH_BAD_API).mock(return_value=httpx.Response(404, text="Not Found"))
+    jobs = await greenhouse_scrape("Fake Corp", "badslug", timeout=5)
+    assert jobs == []
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_verify_slug_true_on_200() -> None:
-    respx.get("https://www.comeet.com/jobs/appsflyer").mock(
-        return_value=httpx.Response(200, text="<html></html>")
-    )
-    assert await verify_slug("appsflyer", timeout=5) is True
+async def test_greenhouse_connection_error_returns_empty() -> None:
+    respx.get(GH_API).mock(side_effect=httpx.ConnectError("refused"))
+    jobs = await greenhouse_scrape("Wiz", "wiz", timeout=5)
+    assert jobs == []
 
 
 @pytest.mark.asyncio
 @respx.mock
-async def test_verify_slug_false_on_404() -> None:
-    respx.get("https://www.comeet.com/jobs/badslug").mock(
-        return_value=httpx.Response(404)
-    )
-    assert await verify_slug("badslug", timeout=5) is False
+async def test_greenhouse_verify_slug_true_on_200() -> None:
+    respx.get(GH_API).mock(return_value=httpx.Response(200, json={"jobs": []}))
+    assert await gh_verify("wiz", timeout=5) is True
 
 
-# ── AllJobs scrape() httpx fallback path ───────────────────────────────────
+@pytest.mark.asyncio
+@respx.mock
+async def test_greenhouse_verify_slug_false_on_404() -> None:
+    respx.get(GH_BAD_API).mock(return_value=httpx.Response(404))
+    assert await gh_verify("badslug", timeout=5) is False
+
+
+# ── Lever ────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_extracts_israel_jobs() -> None:
+    """Lever JSON → jobs with Israel location extracted; non-Israel discarded."""
+    data = json.loads((FIXTURES / "sample_lever_response.json").read_text())
+    respx.get(LEVER_API).mock(return_value=httpx.Response(200, json=data))
+    jobs = await lever_scrape("AppsFlyer", "appsflyer", timeout=5)
+    titles = [j.title for j in jobs]
+    assert "Junior DevOps Engineer" in titles
+    assert "IT Operations Engineer" in titles
+    # London job should be filtered out
+    assert not any("London" in j.location_raw for j in jobs)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_filters_non_role_keywords() -> None:
+    """Jobs not matching any role keyword are discarded."""
+    data = json.loads((FIXTURES / "sample_lever_response.json").read_text())
+    respx.get(LEVER_API).mock(return_value=httpx.Response(200, json=data))
+    jobs = await lever_scrape("AppsFlyer", "appsflyer", timeout=5)
+    assert not any(j.title == "Product Designer" for j in jobs)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_source_is_lever() -> None:
+    data = json.loads((FIXTURES / "sample_lever_response.json").read_text())
+    respx.get(LEVER_API).mock(return_value=httpx.Response(200, json=data))
+    jobs = await lever_scrape("AppsFlyer", "appsflyer", timeout=5)
+    assert all(j.source == "lever" for j in jobs)
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_invalid_slug_returns_empty() -> None:
+    """404 for unknown slug → empty list, no exception."""
+    respx.get(LEVER_BAD_API).mock(return_value=httpx.Response(404, text="Not Found"))
+    jobs = await lever_scrape("Fake Corp", "badslug", timeout=5)
+    assert jobs == []
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_connection_error_returns_empty() -> None:
+    respx.get(LEVER_API).mock(side_effect=httpx.ConnectError("refused"))
+    jobs = await lever_scrape("AppsFlyer", "appsflyer", timeout=5)
+    assert jobs == []
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_verify_slug_true_on_200() -> None:
+    respx.get(LEVER_API).mock(return_value=httpx.Response(200, json=[]))
+    assert await lever_verify("appsflyer", timeout=5) is True
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_lever_verify_slug_false_on_404() -> None:
+    respx.get(LEVER_BAD_API).mock(return_value=httpx.Response(404))
+    assert await lever_verify("badslug", timeout=5) is False
+
+
+# ── AllJobs scrape() httpx fallback path ─────────────────────────────────────
 
 @pytest.mark.asyncio
 async def test_alljobs_scrape_uses_playwright_fallback_when_httpx_empty() -> None:
