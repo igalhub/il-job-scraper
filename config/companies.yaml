@@ -12,7 +12,7 @@ companies:
   - name: Fiverr
     careers_url: https://www.fiverr.com/careers
     linkedin_slug: fiverr
-    comeet_slug: fiverr
+    lever_slug: fiverr   # verify at build time
     scraper: full
 
   - name: Check Point
@@ -38,6 +38,7 @@ companies:
   - name: SentinelOne
     careers_url: https://www.sentinelone.com/company/careers
     linkedin_slug: sentinelone
+    greenhouse_slug: sentinelone   # confirmed
     scraper: full
 
   - name: Cloudinary
@@ -48,13 +49,13 @@ companies:
   - name: WalkMe
     careers_url: https://www.walkme.com/careers
     linkedin_slug: walkme
-    comeet_slug: walkme
+    greenhouse_slug: walkme   # confirmed
     scraper: full
 
   - name: SimilarWeb
     careers_url: https://www.similarweb.com/corp/careers
     linkedin_slug: similarweb
-    comeet_slug: similarweb
+    greenhouse_slug: similarweb   # verify at build time
     scraper: full
 
   - name: Payoneer
@@ -70,6 +71,7 @@ companies:
   - name: Varonis
     careers_url: https://www.varonis.com/company/careers
     linkedin_slug: varonis-systems
+    greenhouse_slug: varonis   # verify at build time
     scraper: full
 
   - name: Rapid7
@@ -80,12 +82,13 @@ companies:
   - name: Armis
     careers_url: https://www.armis.com/company/careers
     linkedin_slug: armis-security
-    comeet_slug: armis
+    greenhouse_slug: armis   # confirmed
     scraper: full
 
   - name: Snyk
     careers_url: https://snyk.io/careers
     linkedin_slug: snyk
+    greenhouse_slug: snyk   # confirmed
     scraper: full
 
   - name: JFrog
@@ -96,19 +99,19 @@ companies:
   - name: Cato Networks
     careers_url: https://www.catonetworks.com/careers
     linkedin_slug: cato-networks
-    comeet_slug: catonetworks
+    lever_slug: catonetworks   # verify at build time
     scraper: full
 
   - name: Aqua Security
     careers_url: https://www.aquasec.com/about/careers
     linkedin_slug: aqua-security
-    comeet_slug: aquasec
+    greenhouse_slug: aquasecurity   # verify at build time
     scraper: full
 
   - name: Radware
     careers_url: https://www.radware.com/careers
     linkedin_slug: radware
-    comeet_slug: radware
+    lever_slug: radware   # verify at build time
     scraper: full
 
   - name: NICE Systems
@@ -129,19 +132,19 @@ companies:
   - name: ironSource
     careers_url: https://www.is.com/careers
     linkedin_slug: ironsource
-    comeet_slug: ironsource
+    lever_slug: ironsource   # verify at build time
     scraper: full
 
   - name: AppsFlyer
     careers_url: https://www.appsflyer.com/company/careers
     linkedin_slug: appsflyer
-    comeet_slug: appsflyer
+    lever_slug: appsflyer   # confirmed
     scraper: full
 
   - name: Outbrain
     careers_url: https://www.outbrain.com/careers
     linkedin_slug: outbrain
-    comeet_slug: outbrain
+    greenhouse_slug: outbrain   # verify at build time
     scraper: full
 
   - name: Taboola
@@ -162,25 +165,25 @@ companies:
   - name: BigPanda
     careers_url: https://www.bigpanda.io/careers
     linkedin_slug: bigpanda
-    comeet_slug: bigpanda
+    greenhouse_slug: bigpanda   # confirmed
     scraper: full
 
   - name: Transmit Security
     careers_url: https://transmitsecurity.com/careers
     linkedin_slug: transmit-security
-    comeet_slug: transmitsecurity
+    greenhouse_slug: transmitsecurity   # verify at build time
     scraper: full
 
   - name: Lightricks
     careers_url: https://www.lightricks.com/careers
     linkedin_slug: lightricks
-    comeet_slug: lightricks
+    greenhouse_slug: lightricks   # verify at build time
     scraper: full
 
   - name: Innovid
     careers_url: https://www.innovid.com/careers
     linkedin_slug: innovid
-    comeet_slug: innovid
+    greenhouse_slug: innovid   # verify at build time
     scraper: full
 
   - name: Sisense
@@ -191,24 +194,25 @@ companies:
   - name: Wiz
     careers_url: https://www.wiz.io/careers
     linkedin_slug: wiz-io
+    greenhouse_slug: wiz   # confirmed
     scraper: full
 
   - name: Kaltura
     careers_url: https://corp.kaltura.com/company/careers
     linkedin_slug: kaltura
-    comeet_slug: kaltura
+    lever_slug: kaltura   # verify at build time
     scraper: full
 
   - name: Perion
     careers_url: https://www.perion.com/careers
     linkedin_slug: perion-network
-    comeet_slug: perion
+    greenhouse_slug: perion   # verify at build time
     scraper: full
 
   - name: Allot
     careers_url: https://www.allot.com/about-us/careers
     linkedin_slug: allot-communications
-    comeet_slug: allot
+    lever_slug: allot   # verify at build time
     scraper: full
 
   - name: Cellebrite
@@ -219,11 +223,10 @@ companies:
   - name: AudioCodes
     careers_url: https://www.audiocodes.com/company/careers
     linkedin_slug: audiocodes
-    comeet_slug: audiocodes
+    lever_slug: audiocodes   # verify at build time
     scraper: full
 
   - name: Synamedia
     careers_url: https://www.synamedia.com/careers
     linkedin_slug: synamedia
-    comeet_slug: synamedia
     scraper: full

@@ -34,7 +34,7 @@ def test_job_posting_invalid_work_mode_coerced() -> None:
 
 
 def test_job_posting_valid_sources() -> None:
-    for source in ("careers_page", "linkedin", "alljobs", "drushim", "comeet"):
+    for source in ("careers_page", "linkedin", "greenhouse", "lever", "alljobs", "drushim"):
         job = JobPosting(company_name="X", title="T", job_url=f"https://x.com/{source}", source=source)
         assert job.source == source
 

@@ -1,6 +1,7 @@
 from config.loader import (
     get_active_companies,
-    get_comeet_companies,
+    get_greenhouse_companies,
+    get_lever_companies,
     get_linkedin_only_companies,
     get_role_keywords,
     get_seniority_rules,
@@ -28,11 +29,18 @@ def test_linkedin_only_companies_tagged() -> None:
     assert expected.issubset(set(linkedin_only))
 
 
-def test_comeet_companies_have_slug() -> None:
-    comeet = get_comeet_companies()
-    assert len(comeet) >= 5
-    for c in comeet:
-        assert c.get("comeet_slug")
+def test_greenhouse_companies_have_slug() -> None:
+    gh = get_greenhouse_companies()
+    assert len(gh) >= 5
+    for c in gh:
+        assert c.get("greenhouse_slug")
+
+
+def test_lever_companies_have_slug() -> None:
+    lv = get_lever_companies()
+    assert len(lv) >= 1
+    for c in lv:
+        assert c.get("lever_slug")
 
 
 def test_load_roles_has_all_categories() -> None:
