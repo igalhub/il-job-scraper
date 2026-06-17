@@ -233,10 +233,11 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
                 messages=[{"role": "user", "content": json.dumps(batch_input)}],
             )
             raw = resp.content[0].text.strip()
-            # Sonnet often wraps output in ```json ... ``` even when told not to
-            if raw.startswith("```"):
-                lines = raw.splitlines()
-                raw = "\n".join(lines[1:-1]).strip()
+            # Extract the JSON array robustly — model may add preamble/postamble or code fences
+            start = raw.find("[")
+            end = raw.rfind("]")
+            if start != -1 and end > start:
+                raw = raw[start : end + 1]
             scores: list[dict] = json.loads(raw)
             score_map = {s["job_id"]: float(s["score"]) for s in scores}
             for job in batch:

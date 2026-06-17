@@ -10,26 +10,25 @@ from agents.linkedin_agent import _parse_linkedin_item, run as linkedin_run
 SAMPLE_ITEMS = [
     {
         "title": "DevOps Engineer",
-        "company": "monday.com",
+        "companyName": "monday.com",
         "location": "Tel Aviv",
-        "jobUrl": "https://linkedin.com/jobs/view/111",
-        "workType": "3",
-        "description": "Looking for a DevOps Engineer",
+        "link": "https://linkedin.com/jobs/view/111",
+        "descriptionText": "Looking for a DevOps Engineer",
+        "postedAt": "2026-06-17",
     },
     {
         "title": "Data Scientist",
-        "company": "totally-unknown-corp",
+        "companyName": "totally-unknown-corp",
         "location": "Tel Aviv",
-        "jobUrl": "https://linkedin.com/jobs/view/222",
-        "description": "Data science role",
+        "link": "https://linkedin.com/jobs/view/222",
+        "descriptionText": "Data science role",
     },
     {
         "title": "SRE",
-        "company": "JFrog",
+        "companyName": "JFrog",
         "location": "Herzliya",
-        "jobUrl": "https://linkedin.com/jobs/view/333",
-        "workType": "1",
-        "description": "Site reliability engineering role",
+        "link": "https://linkedin.com/jobs/view/333",
+        "descriptionText": "Site reliability engineering role",
     },
 ]
 
@@ -51,18 +50,12 @@ def test_parse_linkedin_item_rejects_unknown_company() -> None:
     assert job is None
 
 
-def test_parse_linkedin_work_mode_hybrid() -> None:
-    item = SAMPLE_ITEMS[0]  # workType=3
+def test_parse_linkedin_work_mode_defaults_unknown() -> None:
+    # Actor search results don't expose work mode; enrichment parses from description
+    item = SAMPLE_ITEMS[0]
     job = _parse_linkedin_item(item, COMPANY_NAMES)
     assert job is not None
-    assert job.work_mode == "Hybrid"
-
-
-def test_parse_linkedin_work_mode_in_office() -> None:
-    item = SAMPLE_ITEMS[2]  # workType=1
-    job = _parse_linkedin_item(item, COMPANY_NAMES)
-    assert job is not None
-    assert job.work_mode == "In Office"
+    assert job.work_mode == "Unknown"
 
 
 def test_parse_linkedin_item_missing_url_returns_none() -> None:
