@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.10: Section 12 test count updated — 193 → 197 (added test_startup.py, 4 tests).
 - v6.9: Section 2.3 file tree updated — added `docs/SPEC.md` entry (was missing from external brief; already present in repo).
 - v6.8: Section 3.4, Section 11, and Section 17 paths corrected — `igalhub` → `igalv` (Linux user vs GitHub org confusion).
 - v6.7: Section 14 rule 21 ⚠ code-fix note removed — haiku→claude key rename was already done in commit 3123f58.
@@ -1278,7 +1279,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. Testing Suite
 
-Current: 193 tests passing (as of v6.3). Test specs below serve as documentation and
+Current: 197 tests passing (as of v6.9). Test specs below serve as documentation and
 regression reference. All tests must pass before any change merges to main.
 
 ### Structure
@@ -2068,5 +2069,5 @@ systemctl list-timers il-job-scraper.timer
 
 ---
 
-*Living spec — update this document whenever the codebase changes. Last updated: v6.9.
+*Living spec — update this document whenever the codebase changes. Last updated: v6.10.
 Repo: github.com/igalhub/il-job-scraper.*
