@@ -53,3 +53,10 @@ def test_release_engineer_any_seniority_passes() -> None:
 def test_technical_support_any_seniority_passes() -> None:
     for level in ("junior", "mid", "senior", "unknown"):
         assert seniority_passes("technical_support", level) is True
+
+
+def test_jira_admin_mid_discarded() -> None:
+    # "Jira Administrator" has no seniority qualifier → unknown (treated as mid) → discarded
+    # jira_admin only allows senior
+    seniority = detect_seniority("Jira Administrator", "")
+    assert seniority_passes("jira_admin", seniority) is False
