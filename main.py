@@ -1,4 +1,7 @@
 import asyncio
+from pathlib import Path
+from typing import Optional
+
 import typer
 from dotenv import load_dotenv
 
@@ -11,14 +14,153 @@ setup_logging()
 app = typer.Typer(help="IL Job Scraper — automated Israeli Hi-Tech job intelligence")
 
 
+# ── init ──────────────────────────────────────────────────────────────────
+
 @app.command()
 def init(
-    skip_playwright: bool = typer.Option(False, "--skip-playwright", help="Skip Playwright check"),
+    skip_playwright: bool = typer.Option(False, "--skip-playwright"),
 ) -> None:
     """Initialise DB and run all startup checks."""
     from startup_check import check_and_exit
     check_and_exit(skip_playwright=skip_playwright)
 
+
+# ── run ───────────────────────────────────────────────────────────────────
+
+@app.command()
+def run(
+    dry_run: bool = typer.Option(False, "--dry-run", help="Scrape but don't write to DB"),
+    company: Optional[str] = typer.Option(None, "--company", help="Single company name"),
+    agent: Optional[str] = typer.Option(None, "--agent", help="careers | linkedin | boards"),
+    dashboard: bool = typer.Option(False, "--dashboard", help="Show dashboard after run"),
+) -> None:
+    """Run the full pipeline (or filtered subset)."""
+    from agents.orchestrator import run as orchestrator_run
+    summary = asyncio.run(
+        orchestrator_run(dry_run=dry_run, single_company=company, single_agent=agent)
+    )
+    typer.echo(
+        f"Run complete: {summary.jobs_new} new jobs | "
+        f"{summary.jobs_found} found | status={summary.status}"
+    )
+    if dashboard:
+        from ui.dashboard import show
+        show()
+
+
+# ── dashboard ─────────────────────────────────────────────────────────────
+
+@app.command()
+def dashboard(
+    work_mode: Optional[str] = typer.Option(None, "--work-mode"),
+    region: Optional[str] = typer.Option(None, "--region"),
+    role: Optional[str] = typer.Option(None, "--role"),
+    source: Optional[str] = typer.Option(None, "--source"),
+    score_min: float = typer.Option(0.0, "--score-min"),
+) -> None:
+    """Show the terminal dashboard with optional filters."""
+    from ui.dashboard import show
+    show(work_mode=work_mode, region=region, role=role, source=source, score_min=score_min)
+
+
+# ── diff ──────────────────────────────────────────────────────────────────
+
+@app.command()
+def diff() -> None:
+    """Show new jobs since the last run."""
+    from storage.exporter import get_new_jobs
+    jobs = get_new_jobs()
+    if not jobs:
+        typer.echo("No new jobs since last run.")
+        return
+    typer.echo(f"{len(jobs)} new jobs:")
+    for j in jobs:
+        typer.echo(f"  [{j.get('rank_score', 0):.2f}] {j['title']} @ {j['company']} — {j['job_url']}")
+
+
+# ── stats ─────────────────────────────────────────────────────────────────
+
+@app.command()
+def stats(
+    period: str = typer.Option("30d", "--period", help="e.g. 7d, 30d, 90d"),
+) -> None:
+    """Show run statistics for the last N days."""
+    from storage.exporter import get_run_stats
+    days = int(period.rstrip("d"))
+    s = get_run_stats(period_days=days)
+    typer.echo(f"Stats (last {days} days):")
+    typer.echo(f"  Runs: {s.get('runs', 0)}")
+    typer.echo(f"  Jobs found: {s.get('total_found', 0)}")
+    typer.echo(f"  Jobs new: {s.get('total_new', 0)}")
+    typer.echo(f"  Errors: {s.get('total_errors', 0)}")
+
+
+# ── mark ──────────────────────────────────────────────────────────────────
+
+@app.command()
+def mark(
+    job_id: int = typer.Option(..., "--job-id"),
+    status: str = typer.Option(..., "--status", help="applied|interviewing|offer|rejected"),
+) -> None:
+    """Update application status for a job."""
+    valid = {"applied", "interviewing", "offer", "rejected"}
+    if status not in valid:
+        typer.echo(f"Invalid status. Choose from: {valid}", err=True)
+        raise typer.Exit(1)
+    from storage.db import update_job_status
+    update_job_status(job_id, status)
+    typer.echo(f"Job {job_id} marked as '{status}'")
+
+
+# ── export ────────────────────────────────────────────────────────────────
+
+@app.command()
+def export(
+    output: str = typer.Option("./exports", "--output"),
+) -> None:
+    """Export active jobs to CSV."""
+    from storage.exporter import export_csv
+    path = export_csv(output_dir=output)
+    typer.echo(f"Exported to {path}")
+
+
+# ── cleanup ───────────────────────────────────────────────────────────────
+
+@app.command()
+def cleanup(
+    older_than: str = typer.Option("60d", "--older-than"),
+) -> None:
+    """Delete raw_description for old rejected/expired jobs to save space."""
+    from storage.db import cleanup_old_descriptions
+    days = int(older_than.rstrip("d"))
+    count = cleanup_old_descriptions(age_days=days)
+    typer.echo(f"Cleaned {count} job descriptions older than {days} days.")
+
+
+# ── backup ────────────────────────────────────────────────────────────────
+
+@app.command()
+def backup() -> None:
+    """Copy the DB to the backup drive."""
+    import shutil
+    from datetime import datetime, timezone
+    from storage.db import DB_PATH
+
+    db = DB_PATH
+    if not db.exists():
+        typer.echo(f"DB not found at {db}", err=True)
+        raise typer.Exit(1)
+
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d")
+    backup_dir = Path("/path/to/backup/il-job-scraper")
+    backup_dir.mkdir(parents=True, exist_ok=True)
+    dest = backup_dir / f"il-job-scraper_{ts}.db"
+    shutil.copy2(str(db), str(dest))
+    size_mb = dest.stat().st_size / (1024 * 1024)
+    typer.echo(f"Backup saved: {dest} ({size_mb:.1f} MB)")
+
+
+# ── verify-comeet ─────────────────────────────────────────────────────────
 
 @app.command(name="verify-comeet")
 def verify_comeet() -> None:
@@ -28,13 +170,84 @@ def verify_comeet() -> None:
 
     companies = load_companies()
     comeet_companies = [c for c in companies if c.get("comeet_slug")]
-    print(f"Verifying {len(comeet_companies)} Comeet slugs...\n")
+    typer.echo(f"Verifying {len(comeet_companies)} Comeet slugs...\n")
     results = asyncio.run(verify_all_slugs(companies))
     ok = sum(1 for v in results.values() if v)
     fail = len(results) - ok
-    print(f"\nResults: {ok} OK, {fail} FAILED")
-    if fail > 0:
-        print("Failed companies fall back to LinkedIn/AllJobs sources automatically.")
+    typer.echo(f"\nResults: {ok} OK, {fail} FAILED")
+    if fail:
+        typer.echo("Failed companies fall back to LinkedIn/AllJobs sources automatically.")
+
+
+# ── company management ────────────────────────────────────────────────────
+
+@app.command(name="add-company")
+def add_company(
+    name: str = typer.Option(..., "--name"),
+    careers_url: Optional[str] = typer.Option(None, "--careers-url"),
+    linkedin_slug: Optional[str] = typer.Option(None, "--linkedin-slug"),
+    scraper: str = typer.Option("full", "--scraper"),
+) -> None:
+    """Add a new company to companies.yaml and seed it into the DB."""
+    import yaml
+    from config.loader import load_companies
+    config_path = Path("config/companies.yaml")
+    with open(config_path, encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+    existing_names = {c["name"] for c in data.get("companies", [])}
+    if name in existing_names:
+        typer.echo(f"Company '{name}' already exists.")
+        return
+    entry: dict = {"name": name, "scraper": scraper}
+    if careers_url:
+        entry["careers_url"] = careers_url
+    if linkedin_slug:
+        entry["linkedin_slug"] = linkedin_slug
+    data.setdefault("companies", []).append(entry)
+    with open(config_path, "w", encoding="utf-8") as f:
+        yaml.dump(data, f, allow_unicode=True, sort_keys=False)
+    from storage.db import seed_companies
+    seed_companies([entry])
+    typer.echo(f"Added company: {name}")
+
+
+@app.command(name="list-companies")
+def list_companies() -> None:
+    """List all companies with their scraper mode."""
+    from config.loader import load_companies
+    companies = load_companies()
+    for c in companies:
+        mode = c.get("scraper", "full")
+        slug = c.get("comeet_slug", "")
+        comeet_tag = f" [comeet:{slug}]" if slug else ""
+        typer.echo(f"  [{mode:14s}] {c['name']}{comeet_tag}")
+    typer.echo(f"\nTotal: {len(companies)} companies")
+
+
+@app.command(name="set-scraper")
+def set_scraper(
+    company: str = typer.Option(..., "--company"),
+    mode: str = typer.Option(..., "--mode", help="full | linkedin_only"),
+) -> None:
+    """Override the scraper mode for a company (in DB only)."""
+    from storage.db import get_connection, DB_PATH
+    conn = get_connection(DB_PATH)
+    conn.execute("UPDATE companies SET scraper = ? WHERE name = ?", (mode, company))
+    conn.commit()
+    conn.close()
+    typer.echo(f"Set {company} scraper to '{mode}'")
+
+
+# ── telegram ──────────────────────────────────────────────────────────────
+
+@app.command()
+def telegram(
+    test: bool = typer.Option(False, "--test"),
+) -> None:
+    """Test Telegram connectivity."""
+    from notifications.telegram import send_test_ping
+    ok = asyncio.run(send_test_ping())
+    typer.echo("Telegram ping OK ✓" if ok else "Telegram ping FAILED ✗")
 
 
 if __name__ == "__main__":
