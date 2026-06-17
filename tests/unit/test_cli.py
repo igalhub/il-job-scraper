@@ -85,3 +85,22 @@ def test_export_runs() -> None:
         result = runner.invoke(app, ["export", "--output", "/tmp/test_export"])
     assert result.exit_code == 0
     assert "il_jobs_test.csv" in result.output
+
+
+def test_tailor_missing_profile_exits_cleanly() -> None:
+    """No config/profile.yaml → exit code 1"""
+    fake_job = {
+        "id": 42, "title": "DevOps Engineer", "company_name": "Acme",
+        "job_url": "https://acme.com/jobs/42", "raw_description": "some description",
+    }
+    with patch("storage.db.get_job_by_id", return_value=fake_job), \
+         patch("agents.analyser_agent._load_profile", side_effect=SystemExit(1)):
+        result = runner.invoke(app, ["tailor", "--job-id", "42"])
+    assert result.exit_code == 1
+
+
+def test_tailor_job_id_not_found_exits_cleanly() -> None:
+    """--job-id 9999 not in DB → exit code 1"""
+    with patch("storage.db.get_job_by_id", return_value=None):
+        result = runner.invoke(app, ["tailor", "--job-id", "9999"])
+    assert result.exit_code == 1
