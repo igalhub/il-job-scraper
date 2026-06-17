@@ -1,0 +1,163 @@
+"""
+Integration tests for the Orchestrator.
+All agents, DB, and Telegram are mocked — no live scraping or API calls.
+"""
+from pathlib import Path
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from storage.db import init_db
+from storage.models import JobPosting, RunSummary
+
+
+def make_job(n: int = 1, **kwargs) -> JobPosting:
+    defaults = dict(
+        company_name="monday.com",
+        title=f"DevOps Engineer {n}",
+        job_url=f"https://monday.com/jobs/{n}",
+        source="careers_page",
+        region="central",
+        relevance_score=0.85,
+    )
+    defaults.update(kwargs)
+    return JobPosting(**defaults)
+
+
+FAKE_JOBS = [make_job(i) for i in range(1, 4)]
+
+
+@pytest.fixture
+def tmp_db(tmp_path: Path) -> Path:
+    db = tmp_path / "test.db"
+    init_db(db)
+    return db
+
+
+@pytest.mark.asyncio
+async def test_run_record_written_on_success(tmp_db: Path) -> None:
+    """Each successful run writes at least one row to the runs table via write_run."""
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=FAKE_JOBS), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock,
+               return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
+         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1) as mock_write:
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "success"
+    assert mock_write.called
+
+
+@pytest.mark.asyncio
+async def test_failure_sends_telegram_alert(tmp_db: Path) -> None:
+    """Unhandled exception in pipeline → _send_failure_alert called with error details."""
+    alert_sent: list[str] = []
+
+    async def fake_alert(message: str) -> None:
+        alert_sent.append(message)
+
+    with patch("agents.careers_agent.run", new_callable=AsyncMock,
+               side_effect=RuntimeError("simulated crash")), \
+         patch("agents.orchestrator._send_failure_alert", side_effect=fake_alert), \
+         patch("agents.orchestrator.write_run", return_value=1), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "failed"
+    assert len(alert_sent) == 1
+    assert "FAILED" in alert_sent[0]
+    assert "simulated crash" in alert_sent[0]
+
+
+@pytest.mark.asyncio
+async def test_dry_run_skips_enrichment_and_db_write(tmp_db: Path) -> None:
+    """--dry-run flag: enrichment agent and DB write_run are not called."""
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=FAKE_JOBS), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock) as mock_enrich, \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run") as mock_write_run:
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db, dry_run=True)
+
+    mock_enrich.assert_not_called()
+    mock_write_run.assert_not_called()
+    assert summary.status == "success"
+
+
+@pytest.mark.asyncio
+async def test_single_company_filter(tmp_db: Path) -> None:
+    """--company flag narrows the company list passed to careers agent to that company only."""
+    scraped_companies: list[list] = []
+
+    async def capture_run(companies: list[dict], **kwargs) -> list:
+        scraped_companies.append([c["name"] for c in companies])
+        return []
+
+    with patch("agents.careers_agent.run", side_effect=capture_run), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock, return_value=([], 0)), \
+         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        await orch_run(db_path=tmp_db, single_company="monday.com")
+
+    assert scraped_companies, "careers_agent.run was not called"
+    assert scraped_companies[0] == ["monday.com"]
+
+
+@pytest.mark.asyncio
+async def test_success_sends_digest(tmp_db: Path) -> None:
+    """Successful run sends a Telegram digest summary at the end."""
+    digests_sent: list[RunSummary] = []
+
+    async def capture_digest(summary: RunSummary) -> bool:
+        digests_sent.append(summary)
+        return True
+
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=FAKE_JOBS), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock,
+               return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
+         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.telegram.send_digest", side_effect=capture_digest), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "success"
+    assert len(digests_sent) == 1
+    assert digests_sent[0].jobs_new == len(FAKE_JOBS)
+
+
+@pytest.mark.asyncio
+async def test_failure_does_not_send_digest(tmp_db: Path) -> None:
+    """Failed run does NOT send a digest (only the failure alert fires)."""
+    digests_sent: list = []
+
+    async def capture_digest(summary: RunSummary) -> bool:
+        digests_sent.append(summary)
+        return True
+
+    with patch("agents.careers_agent.run", new_callable=AsyncMock,
+               side_effect=RuntimeError("boom")), \
+         patch("agents.orchestrator._send_failure_alert", new_callable=AsyncMock), \
+         patch("notifications.telegram.send_digest", side_effect=capture_digest), \
+         patch("agents.orchestrator.write_run", return_value=1), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "failed"
+    assert digests_sent == [], "digest must not be sent on failure"
