@@ -20,7 +20,7 @@ scraping:
 
 scoring:
   model: claude-sonnet-4-6
-  max_tokens: 500
+  max_tokens: 1024
   batch_size: 20
   default_score: 0.5
 

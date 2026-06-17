@@ -4,7 +4,7 @@ import httpx
 
 from mcp.apify_client import run_linkedin_jobs, ApifyError, validate_token
 
-ACTOR_URL = "https://api.apify.com/v2/acts/apify/linkedin-jobs-scraper/run-sync-get-dataset-items"
+ACTOR_URL = "https://api.apify.com/v2/acts/curious_coder~linkedin-jobs-scraper/run-sync-get-dataset-items"
 
 
 @pytest.mark.asyncio
