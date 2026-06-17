@@ -39,9 +39,9 @@ def _estimate_cost(linkedin_queries: int, new_jobs_scored: int) -> dict:
     settings = load_settings()
     apify_cost_per_run = settings.get("apify", {}).get("cost_per_run", 0.006)
     apify_cost = round(linkedin_queries * apify_cost_per_run, 4)
-    # Haiku: ~$0.00025/1K input tokens, ~400 tokens per job batch call
-    haiku_cost = round(new_jobs_scored * 0.0001, 4)
-    return {"apify": apify_cost, "haiku": haiku_cost, "total": round(apify_cost + haiku_cost, 4)}
+    # Claude scoring: ~$0.0001 per job (Sonnet 4.6 with prompt caching)
+    claude_cost = round(new_jobs_scored * 0.0001, 4)
+    return {"apify": apify_cost, "claude": claude_cost, "total": round(apify_cost + claude_cost, 4)}
 
 
 async def run(

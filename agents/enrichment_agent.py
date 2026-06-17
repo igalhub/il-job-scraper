@@ -247,7 +247,7 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
                 score = max(0.0, min(1.0, score))
                 scored.append(job.model_copy(update={"relevance_score": score}))
         except (anthropic.APIError, anthropic.APIConnectionError, anthropic.RateLimitError) as e:
-            logger.error("[enrichment] Haiku API error (batch %d): %s", i // batch_size, e)
+            logger.error("[enrichment] Scoring API error (batch %d): %s", i // batch_size, e)
             scored.extend(job.model_copy(update={"relevance_score": 0.5}) for job in batch)
         except (json.JSONDecodeError, KeyError, ValueError) as e:
             logger.error(
