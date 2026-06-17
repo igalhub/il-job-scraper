@@ -1,0 +1,195 @@
+"""
+Careers Agent — scrapes company career pages.
+Strategy per company: Playwright → httpx+BS4 → Firecrawl (optional) → skip.
+Skips companies tagged scraper='linkedin_only'.
+"""
+import asyncio
+import logging
+import random
+
+import httpx
+from bs4 import BeautifulSoup
+from fake_useragent import UserAgent
+
+from logging_config import log_scrape_error
+from mcp import firecrawl
+from scrapers.playwright_scraper import scrape_with_playwright
+from scrapers.utils import is_hebrew_title
+from storage.db import increment_company_failures, reset_company_failures
+from storage.models import JobPosting
+
+logger = logging.getLogger(__name__)
+
+SOURCE = "careers_page"
+_ua = UserAgent()
+_sem = asyncio.Semaphore(5)
+
+
+def _extract_jobs_from_html(html: str, company_name: str, base_url: str) -> list[JobPosting]:
+    """
+    Generic HTML job extractor — tries common career page patterns.
+    Returns whatever it can find; empty list if nothing matches.
+    """
+    soup = BeautifulSoup(html, "lxml")
+    jobs: list[JobPosting] = []
+
+    # TODO: verify selector — generic career page selectors; company-specific parsers may be needed
+    job_containers = soup.select(
+        "li.job, div.job, div.position, article.job, "
+        "div.job-listing, li.opening, div.opening, "
+        "a.job-link, div.job-card, li.job-post"
+    )
+
+    if not job_containers:
+        # Fallback: find all anchor tags that look like job links
+        job_containers = [
+            a for a in soup.find_all("a", href=True)
+            if any(kw in (a.get("href", "") + a.get_text()).lower()
+                   for kw in ("job", "position", "career", "opening", "role"))
+        ]
+
+    for item in job_containers[:50]:  # cap at 50 per company
+        try:
+            title_el = (
+                item.select_one("h1, h2, h3, h4, span.title, div.title, .job-title")
+                or (item if item.name == "a" else None)
+            )
+            if not title_el:
+                continue
+            title = title_el.get_text(strip=True)
+            if not title or len(title) < 3 or is_hebrew_title(title):
+                continue
+
+            link_el = item if item.name == "a" else item.select_one("a[href]")
+            href = link_el.get("href", "") if link_el else ""
+            if not href:
+                continue
+            if not href.startswith("http"):
+                from urllib.parse import urljoin
+                href = urljoin(base_url, href)
+
+            location_el = item.select_one(
+                "span.location, div.location, .job-location, span.city"
+            )
+            location = location_el.get_text(strip=True) if location_el else ""
+
+            jobs.append(JobPosting(
+                company_name=company_name,
+                title=title,
+                location_raw=location,
+                job_url=href,
+                source=SOURCE,
+            ))
+        except Exception as e:
+            logger.warning("[careers] Parse error for %s: %s", company_name, e)
+            continue
+
+    return jobs
+
+
+def _extract_jobs_from_markdown(markdown: str, company_name: str, base_url: str) -> list[JobPosting]:
+    """Extract job links from Firecrawl Markdown output."""
+    import re
+    jobs: list[JobPosting] = []
+    # Find markdown links: [title](url)
+    for match in re.finditer(r"\[([^\]]+)\]\((https?://[^\)]+)\)", markdown):
+        title = match.group(1).strip()
+        url = match.group(2).strip()
+        if not title or is_hebrew_title(title) or len(title) < 3:
+            continue
+        if not any(kw in url.lower() for kw in ("job", "career", "position", "opening", "role")):
+            continue
+        jobs.append(JobPosting(
+            company_name=company_name,
+            title=title,
+            job_url=url,
+            source=SOURCE,
+        ))
+    return jobs[:50]
+
+
+async def _scrape_one(company: dict, timeout: int) -> list[JobPosting]:
+    name = company["name"]
+    url = company.get("careers_url", "")
+    if not url:
+        logger.warning("[careers] No careers_url for %s — skipping", name)
+        return []
+
+    print(f"[Careers] Scraping {name}...")
+
+    # Strategy 1: Playwright
+    try:
+        html = await scrape_with_playwright(url, timeout=timeout)
+        if html and len(html) > 500:
+            jobs = _extract_jobs_from_html(html, name, url)
+            if jobs:
+                reset_company_failures(name)
+                return jobs
+            logger.info("[careers] Playwright returned HTML but no jobs for %s", name)
+    except Exception as e:
+        log_scrape_error("careers_agent", name, e)
+
+    # Strategy 2: httpx + BS4
+    try:
+        headers = {"User-Agent": _ua.random, "Accept-Language": "en-US,en;q=0.9"}
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(url, headers=headers, follow_redirects=True)
+            resp.raise_for_status()
+            html = resp.text
+        if html and len(html) > 500:
+            jobs = _extract_jobs_from_html(html, name, url)
+            if jobs:
+                reset_company_failures(name)
+                return jobs
+            logger.info("[careers] httpx returned HTML but no jobs for %s", name)
+    except httpx.HTTPStatusError as e:
+        log_scrape_error("careers_agent", name, e)
+    except httpx.TimeoutException as e:
+        log_scrape_error("careers_agent", name, e)
+    except httpx.RequestError as e:
+        log_scrape_error("careers_agent", name, e)
+
+    # Strategy 3: Firecrawl (optional — only if API key set)
+    if firecrawl.is_available():
+        try:
+            markdown = await firecrawl.scrape_url(url, timeout=timeout)
+            if markdown:
+                jobs = _extract_jobs_from_markdown(markdown, name, url)
+                if jobs:
+                    reset_company_failures(name)
+                    return jobs
+                logger.info("[careers] Firecrawl returned content but no jobs for %s", name)
+        except Exception as e:
+            log_scrape_error("careers_agent", name, e)
+
+    # All strategies failed
+    failures = increment_company_failures(name)
+    logger.error(
+        "[careers] All strategies failed for %s (failures: %d)",
+        name, failures,
+    )
+    return []
+
+
+async def run(companies: list[dict], timeout: int = 30) -> list[JobPosting]:
+    """
+    Scrape all active non-linkedin_only companies concurrently (semaphore=5).
+    One company failure never stops the pipeline.
+    """
+    eligible = [c for c in companies if c.get("scraper", "full") != "linkedin_only"]
+    logger.info("[careers] Scraping %d companies (semaphore=5)", len(eligible))
+
+    async def _bounded(company: dict) -> list[JobPosting]:
+        async with _sem:
+            try:
+                result = await _scrape_one(company, timeout=timeout)
+                await asyncio.sleep(random.uniform(2.0, 3.0))
+                return result
+            except Exception as e:
+                log_scrape_error("careers_agent", company.get("name", "unknown"), e)
+                return []
+
+    results = await asyncio.gather(*[_bounded(c) for c in eligible])
+    all_jobs = [job for batch in results for job in batch]
+    logger.info("[careers] Total jobs found: %d", len(all_jobs))
+    return all_jobs
