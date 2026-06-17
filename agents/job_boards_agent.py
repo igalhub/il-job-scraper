@@ -91,18 +91,17 @@ async def _run_lever(timeout: int) -> list[JobPosting]:
 
 async def run(timeout: int = 30) -> list[JobPosting]:
     """
-    Run AllJobs, Drushim, Greenhouse, and Lever concurrently.
+    Run Greenhouse and Lever concurrently.
+    AllJobs and Drushim are deferred to v1.1 — selectors need verification.
     One source failing never stops the others.
     """
-    alljobs_jobs, drushim_jobs, greenhouse_jobs, lever_jobs = await asyncio.gather(
-        _run_alljobs(timeout),
-        _run_drushim(timeout),
+    greenhouse_jobs, lever_jobs = await asyncio.gather(
         _run_greenhouse(timeout),
         _run_lever(timeout),
     )
-    total = alljobs_jobs + drushim_jobs + greenhouse_jobs + lever_jobs
+    total = greenhouse_jobs + lever_jobs
     logger.info(
-        "[job_boards] AllJobs=%d Drushim=%d Greenhouse=%d Lever=%d Total=%d",
-        len(alljobs_jobs), len(drushim_jobs), len(greenhouse_jobs), len(lever_jobs), len(total),
+        "[job_boards] Greenhouse=%d Lever=%d Total=%d",
+        len(greenhouse_jobs), len(lever_jobs), len(total),
     )
     return total
