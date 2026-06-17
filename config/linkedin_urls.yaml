@@ -1,0 +1,43 @@
+# Pre-built LinkedIn search URLs — one per role category.
+# Location is encoded directly in each URL (location=Israel).
+# f_TPR=r604800 = last 7 days, matching the twice-weekly run cadence.
+#
+# Why URLs instead of keyword+geoid: the Apify actor's geoid filter has a known
+# bug (April 2026) that ignores the filter and returns global results.
+# Encoding location in the URL bypasses the broken filter entirely.
+#
+# To verify: open each URL in an incognito browser and confirm results are Israel-scoped.
+# Run: python main.py verify-linkedin
+
+urls:
+  devops_engineer:
+    url: "https://www.linkedin.com/jobs/search/?keywords=DevOps+Engineer&location=Israel&f_TPR=r604800"
+    label: "DevOps Engineer"
+
+  junior_platform_engineer:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Platform+Engineer&location=Israel&f_TPR=r604800"
+    label: "Platform Engineer"
+
+  sre:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Site+Reliability+Engineer&location=Israel&f_TPR=r604800"
+    label: "Site Reliability Engineer"
+
+  cloud_support:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Cloud+Support+Engineer&location=Israel&f_TPR=r604800"
+    label: "Cloud Support Engineer"
+
+  it_operations:
+    url: "https://www.linkedin.com/jobs/search/?keywords=IT+Operations+Engineer&location=Israel&f_TPR=r604800"
+    label: "IT Operations Engineer"
+
+  release_engineer:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Release+Engineer&location=Israel&f_TPR=r604800"
+    label: "Release Engineer"
+
+  jira_admin:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Jira+Administrator&location=Israel&f_TPR=r604800"
+    label: "Jira Administrator"
+
+  technical_support:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Technical+Support+Engineer&location=Israel&f_TPR=r604800"
+    label: "Technical Support Engineer"
