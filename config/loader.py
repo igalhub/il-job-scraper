@@ -46,3 +46,11 @@ def get_seniority_rules() -> dict[str, list[str]]:
     """Return {role_category: [allowed_seniority_levels]} for all roles."""
     roles = load_roles().get("roles", {})
     return {cat: cfg["seniority"] for cat, cfg in roles.items()}
+
+
+@lru_cache(maxsize=1)
+def get_linkedin_urls() -> dict[str, dict]:
+    """Return {role_category: {"url": ..., "label": ...}} from linkedin_urls.yaml."""
+    with open(CONFIG_DIR / "linkedin_urls.yaml", encoding="utf-8") as f:
+        data = yaml.safe_load(f)
+    return data.get("urls", {})

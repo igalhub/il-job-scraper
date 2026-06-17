@@ -88,6 +88,59 @@ async def run_linkedin_jobs(
     raise ApifyError(f"run_linkedin_jobs exhausted retries for keyword '{keyword}'")
 
 
+async def run_linkedin_jobs_by_url(
+    search_url: str,
+    max_results: int = 25,
+    timeout: int = 30,
+) -> list[dict]:
+    """
+    Run the Apify LinkedIn Jobs Scraper Actor using a pre-built search URL.
+    Location is baked into the URL (bypasses the broken geoid filter, April 2026).
+    Actor input uses searchUrls + scrapeCompany: false to reduce latency and cost.
+    Retries once after 30s on Actor error. Raises ApifyError on second failure.
+    """
+    token = os.getenv("APIFY_TOKEN")
+    if not token:
+        raise ApifyError("APIFY_TOKEN is not set")
+
+    run_input = {
+        "searchUrls": [{"url": search_url}],
+        "maxJobs": max_results,
+        "scrapeCompany": False,
+    }
+
+    for attempt in range(2):
+        try:
+            items = await _call_actor(token, LINKEDIN_ACTOR_ID, run_input, timeout=timeout)
+            logger.info("[apify] URL query returned %d results", len(items))
+            return items
+        except httpx.TimeoutException as e:
+            if attempt == 0:
+                logger.warning("[apify] Timeout on URL query, retrying in 30s: %s", e)
+                await asyncio.sleep(30)
+            else:
+                raise ApifyError(f"Timeout after retry for URL query: {e}") from e
+        except httpx.HTTPStatusError as e:
+            if attempt == 0:
+                logger.warning(
+                    "[apify] HTTP %s on URL query, retrying in 30s: %s",
+                    e.response.status_code, e,
+                )
+                await asyncio.sleep(30)
+            else:
+                raise ApifyError(
+                    f"HTTP {e.response.status_code} after retry for URL query: {e}"
+                ) from e
+        except httpx.RequestError as e:
+            if attempt == 0:
+                logger.warning("[apify] Request error on URL query, retrying in 30s: %s", e)
+                await asyncio.sleep(30)
+            else:
+                raise ApifyError(f"Request error after retry for URL query: {e}") from e
+
+    raise ApifyError("run_linkedin_jobs_by_url exhausted retries")
+
+
 async def validate_token(token: str, timeout: int = 10) -> bool:
     """Return True if the Apify token is valid."""
     try:
