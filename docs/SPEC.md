@@ -1,0 +1,2070 @@
+# IL Job Scraper — Living Spec
+
+IL Job Scraper is a fully autonomous, multi-agent job intelligence system that scrapes Israeli
+Hi-Tech companies, LinkedIn, and Israeli job boards on a three-times-weekly schedule for open
+positions matching a defined set of target roles. The system is fully built and deployed.
+This document is the living specification.
+
+**Version history**
+- v6.5: Section 14 cost-estimate rule updated — "claude" key documented as standard, ⚠ code-fix note added.
+- v6.4: Section 12 header updated to v6.3 reference. Section 19 step 11 corrected — igalv is hardcoded, no replacement needed unless deploying on a different machine.
+- v6.3: Section 0.5 stale v5.4 reference removed. `job_boards_agent.py` comment corrected. Quick Start step numbering fixed.
+- v6.2: Diagram AllJobs/Drushim v1.1 labels removed. `.env MAX_LINKEDIN_RESULTS_PER_QUERY` fixed to 50. Cost model corrected to 50-result basis ($4.80/mo Apify). `test_startup.py` marked pending. Fixtures list synced with reality. `scoring_max_tokens` key name corrected. Footer cleaned up.
+- v6.1: Section 0 replaced with Change Process. AllJobs/Drushim reinstated in v1 scope. `max_tokens` fixed to 1024. LinkedIn `maxResults` aligned to 50 everywhere. Apify Actor schema fixed (`searchUrls`→`urls`). New test files: `test_telegram.py`, `test_startup.py`, `test_linkedin_agent.py`.
+- v5.8 and earlier: see git log.
+
+---
+
+## 0. Change Process
+
+The project is fully built and deployed. This section defines how to handle ongoing work: bug
+fixes, enhancements, and new features.
+
+### 0.1 For any change to the codebase
+
+1. Create a feature branch: `git checkout -b feature/<short-name>`
+   or `fix/<short-name>` for bug fixes
+2. Make changes + write/update tests
+3. Run: `pytest tests/ -v --tb=short` (all must pass)
+4. Commit: `git add -p && git commit -m "<type>(<scope>): <summary>"`
+5. Merge: `git checkout main && git merge --no-ff feature/<short-name>`
+6. Push: `git push origin main`
+7. Update this spec if the change affects architecture, config, or behaviour
+
+### 0.2 Commit message format
+
+```
+<type>(<scope>): <summary under 72 chars>
+
+<2-3 sentences: what changed and why>
+```
+
+Types: `feat` `fix` `test` `chore` `refactor` `docs`
+
+### 0.3 GitHub repository
+
+```
+Remote: git@github.com:igalhub/il-job-scraper.git
+Branch: main (single long-lived branch + short-lived feature/fix branches)
+```
+
+Initial setup is complete. The repo exists, systemd is deployed, and all 25 build phases are
+done. The original pre-flight setup steps are archived in Appendix A.
+
+### 0.4 Updating this spec
+
+When a code change affects anything documented here — architecture, config values, CLI commands,
+agent behaviour, test counts — update the relevant section of this spec in the same session.
+The spec is the living truth of the system.
+
+### 0.5 Auto-approval settings
+
+`.claude/settings.json` controls what Claude Code runs autonomously. Summary:
+
+- **Auto-approved:** git, uv, pytest, playwright install, dry runs, verify-*, telegram --test,
+  dashboard, stats, backup, cleanup, npx
+- **Pause for confirmation:** `python main.py run` (costs money), `sudo systemctl` commands
+- **Hard-denied:** `rm -rf *`, global pip/npm installs, curl|bash pipes
+
+`.env` must never be committed. Verify with `git status` before every `git add`.
+
+---
+
+## 1. Product Requirements Document (PRD)
+
+### 1.1 Problem Statement
+
+A job seeker targeting the Israeli Hi-Tech market must manually check dozens of company career
+pages, LinkedIn, and local job boards multiple times a week. This takes 2–3 hours/day and misses
+opportunities posted between checks. This system replaces that entirely with a fully automated
+three-times-weekly pipeline.
+
+### 1.2 Goals
+
+- Scrape 50+ Israeli Hi-Tech companies career pages as a supplementary source
+- Scrape LinkedIn as the primary source — broad Israel-wide queries, 50 results per role (top 50
+  by LinkedIn relevance ranking), no company filter
+- Scrape AllJobs.co.il, Drushim.co.il, Greenhouse, and Lever for target roles
+- Filter by geolocation: Israel only — tag each job as In Office, Hybrid, or Remote
+- Prioritise central Israel locations in dashboard ranking
+- Deduplicate across all sources, score by relevance, and store results
+- Track application status per job (New → Applied → Interviewing → Offer / Rejected)
+- Surface new postings via a Rich terminal dashboard
+- Send Telegram notifications — instant alert for score ≥ 0.7, digest at end of each run
+- Run three times a week: Sunday, Tuesday and Thursday at 08:00
+
+### 1.3 Non-Goals (v1 — explicitly out of scope; see Section 18 for v2/v3 roadmap)
+
+- Company auto-discovery (v2) — add companies manually via `python main.py add-company`
+- Outreach agent or LinkedIn contact scraping (v2)
+- CV / resume parsing or matching (v2)
+- Telegram inline buttons (v2)
+- Containerization (v2)
+- Web UI (v3)
+- WhatsApp notifications (never — Telegram is sufficient)
+- Hebrew job postings (excluded by design)
+- Indeed Israel (excluded — too much LinkedIn overlap)
+- Automatic job application submission (never)
+
+### 1.4 Target Roles & Seniority Rules
+
+```yaml
+roles:
+  devops_engineer:
+    display_name: DevOps Engineer
+    seniority: [junior, mid]
+    keywords:
+      - DevOps Engineer
+      - DevOps Developer
+      - CI/CD Engineer
+      - Build and Release Engineer
+      - Infrastructure Engineer
+      - DevOps Specialist
+
+  junior_platform_engineer:
+    display_name: Junior Platform Engineer
+    seniority: [junior, mid]
+    keywords:
+      - Platform Engineer
+      - Junior Platform Engineer
+      - Infrastructure Platform Engineer
+      - Cloud Platform Engineer
+      - Developer Platform Engineer
+
+  sre:
+    display_name: Site Reliability Engineer
+    seniority: [junior, mid]
+    keywords:
+      - Site Reliability Engineer
+      - SRE
+      - Junior SRE
+      - Reliability Engineer
+      - Production Engineer
+
+  cloud_support:
+    display_name: Cloud Support Engineer
+    seniority: [any]
+    keywords:
+      - Cloud Support Engineer
+      - Cloud Operations Engineer
+      - Cloud Infrastructure Engineer
+      - Cloud Engineer
+      - AWS Support Engineer
+      - Azure Support Engineer
+      - GCP Support Engineer
+      - Cloud Specialist
+
+  it_operations:
+    display_name: IT Operations / Infrastructure Engineer
+    seniority: [any]
+    keywords:
+      - IT Operations Engineer
+      - Infrastructure Engineer
+      - IT Infrastructure Engineer
+      - Systems Administrator
+      - SysAdmin
+      - NOC Engineer
+      - IT Engineer
+      - Operations Engineer
+      - Linux Administrator
+      - Linux Engineer
+
+  release_engineer:
+    display_name: Release Engineer
+    seniority: [any]
+    keywords:
+      - Release Engineer
+      - Release Manager
+      - Build Engineer
+      - Build and Release
+      - Release and Deployment Engineer
+      - Deployment Engineer
+      - Software Release Engineer
+
+  jira_admin:
+    display_name: Jira Administrator
+    seniority: [senior]
+    keywords:
+      - Jira Administrator
+      - Jira Admin
+      - Jira Developer
+      - Atlassian Administrator
+      - Atlassian Developer
+      - Confluence Administrator
+      - Atlassian Platform Engineer
+      - Jira Service Management Administrator
+      - JSM Administrator
+
+  technical_support:
+    display_name: Technical Customer Support
+    seniority: [any]
+    keywords:
+      - Technical Support Engineer
+      - Technical Customer Support
+      - Customer Support Engineer
+      - L2 Support Engineer
+      - Tier 2 Support
+      - Technical Support Specialist
+      - Application Support Engineer
+      - IT Support Engineer
+      - Customer Success Engineer
+      - Support Engineer
+```
+
+### 1.5 Seniority Detection Logic
+
+The enrichment agent detects seniority from job titles and descriptions:
+
+```
+junior signals  → "junior", "associate", "entry level", "0-2 years", "1-2 years", "graduate"
+mid signals     → "mid", "intermediate", "2-5 years", "3-5 years" or no seniority qualifier
+senior signals  → "senior", "sr.", "lead", "principal", "staff", "5+ years", "7+ years"
+```
+
+Filtering rules per role category:
+
+- `jira_admin` → keep Senior only; discard Junior and Mid
+- `devops_engineer`, `sre`, `junior_platform_engineer`, `release_engineer` → keep Junior and Mid; discard Senior
+- `cloud_support`, `it_operations`, `technical_support` → keep all seniority levels
+
+### 1.6 Target Companies — Seed List
+
+Add new companies via `python main.py add-company`.
+
+```
+monday.com, Wix, Fiverr, Check Point, CyberArk, Amdocs, Imperva,
+SentinelOne, Cloudinary, WalkMe, SimilarWeb, Payoneer, eToro,
+Varonis, Rapid7, Armis, Snyk, JFrog, Cato Networks, Aqua Security,
+Radware, NICE Systems, Akamai Israel, LivePerson, ironSource,
+AppsFlyer, Outbrain, Taboola, Redis Labs, Datorama, BigPanda,
+Transmit Security, Lightricks, Innovid, Sisense, Wiz, Kaltura,
+Perion, Allot, Cellebrite, AudioCodes, Synamedia
+```
+
+Companies using Workday/Greenhouse/Lever ATS that resist direct scraping — tag in
+`companies.yaml` as `scraper: linkedin_only`:
+
+```
+Check Point, CyberArk, Amdocs, NICE Systems, Akamai Israel
+```
+
+### 1.7 Job Sources — v1 Scope
+
+| Source | Scraper strategy | Fallback |
+|--------|-----------------|---------|
+| Company careers pages | Playwright (primary) → httpx+BS4 | Firecrawl MCP (optional) → skip |
+| LinkedIn | Apify Actor (8 role queries, Israel-wide) | Retry once → skip query |
+| AllJobs.co.il | httpx + BeautifulSoup | Playwright → skip |
+| Drushim.co.il | httpx + BeautifulSoup | Playwright → skip |
+| Greenhouse | httpx + JSON parse (no HTML parsing needed) | Skip + log |
+| Lever | httpx + JSON parse | Skip + log |
+
+**Comeet removed:** Comeet subdomain URLs are not publicly accessible. Replaced by Greenhouse
+and Lever.
+
+**LinkedIn query strategy:** Query by role keyword across all of Israel (8 queries total — one
+per role category), then filter results by company name against the company list. This replaces
+per-company querying (which would be 400 queries/day) and reduces Apify cost by ~98%.
+
+### 1.8 Success Metrics
+
+- < 5% missed postings vs manual check (weekly spot-check)
+- LinkedIn results constitute the majority of total jobs found per run
+- < 5 min full pipeline runtime for 50 companies across all sources
+- Zero duplicate jobs shown across sources and runs
+- 100% of jobs tagged with `work_mode` and `city`
+- Telegram alert delivered within 2 min of a ≥ 0.7 score job being found
+- Zero unhandled pipeline crashes — all failures caught and notified via Telegram
+- Stale jobs (not seen in 3+ consecutive runs) auto-expired within one week
+
+---
+
+## 2. System Architecture
+
+### 2.1 High-Level Design
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                      ORCHESTRATOR AGENT                       │
+│                  (asyncio — coordinates all)                  │
+│        Reads config → dispatches agents → aggregates          │
+└───────┬──────────────┬────────────────┬──────────────────────┘
+        │              │                │
+┌───────▼──────┐ ┌─────▼──────┐ ┌──────▼──────────┐
+│ CAREERS      │ │ LINKEDIN   │ │ ATS AGENT       │
+│ AGENT        │ │ AGENT      │ │ (Sub-Agent 3)   │
+│ (Sub-Agent 1)│ │(Sub-Agent 2│ │                 │
+│ Playwright   │ │ Apify MCP  │ │ Greenhouse      │
+│ → httpx+BS4  │ │ 8 queries  │ │ Lever           │
+│ → Firecrawl* │ │ Israel-wide│ │ AllJobs         │
+│ → skip       │ │            │ │ Drushim         │
+└───────┬──────┘ └─────┬──────┘ └──────┬──────────┘
+        │              │               │
+        └──────────────┼───────────────┘
+                       │
+              ┌────────▼────────┐
+              │ ENRICHMENT      │
+              │ AGENT           │
+              │ (Sub-Agent 4)   │
+              │                 │
+              │ Deduplicate     │
+              │ Geo-resolve     │
+              │ Seniority filter│
+              │ Sonnet 4.6 score│
+              └────────┬────────┘
+                       │
+              ┌────────▼────────┐
+              │ STORAGE LAYER   │
+              │ SQLite DB       │
+              │ CSV exports     │
+              └────────┬────────┘
+                       │
+           ┌───────────┼───────────┐
+    ┌───────▼──────┐       ┌───────▼──────┐
+    │ TERMINAL     │       │ TELEGRAM     │
+    │ DASHBOARD    │       │ NOTIFIER     │
+    │ (Rich)       │       │ Bot API      │
+    └──────────────┘       └──────────────┘
+
+  * Firecrawl = optional fallback, not called every run
+```
+
+### 2.2 Scraping Fallback Chains
+
+```
+CAREERS PAGES
+  1. Playwright (local)   → primary: headless Chromium, handles JS/SPA
+  2. httpx + BS4          → fast fallback for simple static pages
+  3. Firecrawl MCP        → optional nuclear option; only if both above fail
+  4. skip + log           → job likely appears on LinkedIn/boards anyway
+
+LINKEDIN JOBS
+  1. Apify Actor          → 8 queries (one per role category) across Israel
+                            filter results client-side by company name
+  2. retry once (30s)     → handles transient throttling
+  3. skip query           → accept partial coverage for this run
+
+ALLJOBS / DRUSHIM
+  1. httpx + BS4          → fast, works most of the time
+  2. Playwright (local)   → if JS-rendered or soft-blocked
+  3. skip + log
+
+GREENHOUSE / LEVER
+  1. httpx + BS4          → low protection, rarely needs fallback
+  2. skip + log
+```
+
+### 2.3 File Structure
+
+```
+il-job-scraper/
+├── main.py                        # Entry point + CLI (Typer)
+├── config/
+│   ├── companies.yaml             # Company list (seed + manually added)
+│   ├── roles.yaml                 # Role categories, keywords, seniority rules
+│   ├── linkedin_urls.yaml         # Verified LinkedIn search URLs per role (URL-based, not geoid)
+│   └── settings.yaml              # Schedule, Telegram, geo, limits
+├── agents/
+│   ├── orchestrator.py            # Coordinates all agents via asyncio
+│   ├── careers_agent.py           # Sub-Agent 1: careers pages
+│   ├── linkedin_agent.py          # Sub-Agent 2: LinkedIn via Apify
+│   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever + AllJobs + Drushim
+│   └── enrichment_agent.py        # Sub-Agent 4: dedup, geo, seniority, score
+├── mcp/
+│   ├── apify_client.py            # Apify MCP wrapper
+│   └── firecrawl.py               # Firecrawl MCP wrapper
+├── scrapers/
+│   ├── playwright_scraper.py      # Shared Playwright helper (careers pages + fallback)
+│   ├── alljobs.py                 # AllJobs.co.il scraper
+│   ├── drushim.py                 # Drushim.co.il scraper
+│   ├── greenhouse.py              # Greenhouse JSON API scraper (no HTML parsing)
+│   ├── lever.py                   # Lever JSON API scraper (no HTML parsing)
+│   └── utils.py                   # parse_relative_date(), shared scraping utilities
+├── storage/
+│   ├── db.py                      # SQLite schema, migrations, CRUD
+│   └── exporter.py                # CSV export + diff generation
+├── notifications/
+│   └── telegram.py                # Telegram Bot API
+├── ui/
+│   └── dashboard.py               # Rich terminal dashboard
+├── docs/
+│   └── SPEC.md                    # This file — living spec
+├── tests/
+│   ├── unit/
+│   │   ├── test_seniority_filter.py
+│   │   ├── test_geo.py
+│   │   ├── test_enrichment.py
+│   │   ├── test_db.py
+│   │   ├── test_telegram.py
+│   │   ├── test_startup.py            # ⚠ pending — not yet written
+│   │   └── test_cli.py                # 5 tests
+│   ├── integration/
+│   │   ├── test_careers_agent.py
+│   │   ├── test_linkedin_agent.py
+│   │   ├── test_job_boards_scrapers.py
+│   │   └── test_orchestrator.py       # 8 tests
+│   └── fixtures/
+│       ├── sample_greenhouse_response.json   # exists ✓
+│       ├── sample_lever_response.json        # exists ✓
+│       ├── sample_alljobs.html               # exists ✓
+│       ├── sample_drushim.html               # exists ✓
+│       ├── sample_comeet.html                # exists (stale — Comeet removed; keep or delete)
+│       ├── sample_linkedin_results.json      # ⚠ missing — needs creating
+│       ├── sample_careers_page.html          # ⚠ missing — needs creating
+│       └── sample_companies.yaml             # ⚠ missing — needs creating
+├── systemd/
+│   ├── il-job-scraper.service
+│   └── il-job-scraper.timer
+├── requirements.txt
+├── .env.example
+└── README.md
+```
+
+---
+
+## 3. Technology Stack
+
+### 3.1 Core
+
+- Python 3.11+
+- uv — package manager
+- asyncio — concurrent agent execution
+
+### 3.2 MCP Servers
+
+| MCP | Purpose | Install | Required? |
+|-----|---------|---------|-----------|
+| Apify MCP | LinkedIn Jobs Actor (`curious_coder/linkedin-jobs-scraper`) | `npx @apify/actors-mcp-server` | Yes |
+| Firecrawl MCP | Optional fallback for blocked careers pages | `npx firecrawl-mcp` | Optional |
+| SQLite MCP | Query the IL Job Scraper DB in natural language from Claude chat | `npx @modelcontextprotocol/server-sqlite` | Optional |
+
+**SQLite MCP usage:** Once installed, point it at `~/il-job-scraper/data/il-job-scraper.db`.
+You can then ask Claude questions directly in chat:
+
+- "Which companies posted the most DevOps roles this month?"
+- "Show me all Hybrid jobs in Tel Aviv scored above 0.8"
+- "How many jobs did I apply to vs reject in the last 30 days?"
+
+No SQL knowledge required — Claude translates natural language to queries.
+
+### 3.3 Python Dependencies
+
+```
+# Scraping & HTTP
+httpx>=0.27              # Async HTTP for AllJobs, Drushim, Greenhouse, Lever, Telegram
+playwright>=1.44         # Headless Chromium — primary careers page scraper
+beautifulsoup4>=4.12     # HTML parsing
+lxml>=5.2                # Fast parser
+thefuzz>=0.22            # Fuzzy deduplication + company exclude matching
+fake-useragent>=1.5      # Rotate User-Agent headers (careers pages)
+
+# AI
+anthropic>=0.28          # Claude API — enrichment scoring only
+
+# Data & Storage
+sqlite-utils>=3.36
+pydantic>=2.7
+pandas>=2.2
+python-dotenv>=1.0
+pyyaml>=6.0
+
+# Scheduling
+apscheduler>=3.10
+
+# UI & CLI
+rich>=13.7
+typer>=0.12
+
+# Testing
+pytest>=8.2
+pytest-asyncio>=0.23
+pytest-mock>=3.14
+respx>=0.21
+```
+
+### 3.4 MCP Configuration (`~/.config/claude/claude_desktop_config.json`)
+
+```json
+{
+  "mcpServers": {
+    "apify": {
+      "command": "npx",
+      "args": ["-y", "@apify/actors-mcp-server"],
+      "env": { "APIFY_TOKEN": "${APIFY_TOKEN}" }
+    },
+    "firecrawl": {
+      "command": "npx",
+      "args": ["firecrawl-mcp"],
+      "env": { "FIRECRAWL_API_KEY": "${FIRECRAWL_API_KEY}" }
+    },
+    "sqlite": {
+      "command": "npx",
+      "args": [
+        "@modelcontextprotocol/server-sqlite",
+        "/home/igalhub/il-job-scraper/data/il-job-scraper.db"
+      ]
+    }
+  }
+}
+```
+
+Note: Firecrawl and SQLite are optional. System runs fully without them.
+
+### 3.5 Playwright Setup
+
+After `uv sync`, run once:
+
+```bash
+playwright install chromium
+playwright install-deps chromium
+```
+
+Playwright runs locally — no API key, no cost. Used only as fallback when Firecrawl or direct
+httpx fails.
+
+---
+
+## 4. Database Schema
+
+```sql
+CREATE TABLE companies (
+    id                   INTEGER PRIMARY KEY,
+    name                 TEXT NOT NULL,
+    careers_url          TEXT,
+    linkedin_slug        TEXT,
+    industry             TEXT,
+    size_range           TEXT,
+    scraper              TEXT DEFAULT 'full',   -- 'full' | 'linkedin_only'
+    consecutive_failures INTEGER DEFAULT 0,     -- auto-flip to linkedin_only at 3
+    auto_discovered      BOOLEAN DEFAULT 0,
+    active               BOOLEAN DEFAULT 1,
+    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE jobs (
+    id               INTEGER PRIMARY KEY,
+    company_id       INTEGER REFERENCES companies(id),
+    title            TEXT NOT NULL,
+    normalized_title TEXT,
+    role_category    TEXT,
+    seniority        TEXT,
+    location_raw     TEXT,
+    city             TEXT,
+    region           TEXT,    -- central | north | south | other
+    country          TEXT DEFAULT 'Israel',
+    work_mode        TEXT,    -- In Office | Hybrid | Remote | Unknown
+    geo_confirmed    BOOLEAN DEFAULT 0,
+    job_url          TEXT UNIQUE,
+    source           TEXT,
+    posted_date      TEXT,
+    scraped_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    last_seen_run_id INTEGER,                   -- for expiry tracking
+    is_new           BOOLEAN DEFAULT 1,
+    active           BOOLEAN DEFAULT 1,         -- set 0 after 3 missed runs
+    relevance_score  REAL,
+    rank_score       REAL,                      -- composite: relevance × recency × region
+    status           TEXT DEFAULT 'new',
+    status_updated   TIMESTAMP,
+    raw_description  TEXT
+);
+
+CREATE TABLE runs (
+    id               INTEGER PRIMARY KEY,
+    started_at       TIMESTAMP,
+    completed_at     TIMESTAMP,
+    jobs_found       INTEGER,
+    jobs_new         INTEGER,
+    jobs_expired     INTEGER DEFAULT 0,
+    errors           INTEGER,
+    status           TEXT,    -- success | failed | partial
+    estimated_cost   TEXT,    -- JSON: {"apify": 0.08, "claude": 0.002, "total": 0.082}
+    sources_summary  TEXT     -- JSON: {"linkedin": 42, "alljobs": 18}
+);
+
+-- v2 placeholders (empty in v1 — forward-compatible schema)
+CREATE TABLE contacts (
+    id               INTEGER PRIMARY KEY,
+    company_id       INTEGER REFERENCES companies(id),
+    full_name        TEXT,
+    title            TEXT,
+    linkedin_url     TEXT UNIQUE,
+    role_category    TEXT,
+    scraped_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    outreach_drafted BOOLEAN DEFAULT 0
+);
+
+CREATE TABLE outreach_drafts (
+    id               INTEGER PRIMARY KEY,
+    contact_id       INTEGER REFERENCES contacts(id),
+    draft_text       TEXT,
+    language         TEXT DEFAULT 'english',
+    generated_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    used             BOOLEAN DEFAULT 0
+);
+```
+
+---
+
+## 5. Agent Specifications
+
+### 5.1 Orchestrator (`orchestrator.py`)
+
+**Late-run detection:**
+At startup, compare current time against scheduled run time (08:00). If delay > 60 minutes,
+send Telegram alert before pipeline starts:
+
+```
+⚠️ IL Job Scraper — delayed run
+Scheduled: {weekday} 08:00
+Actual: {weekday} {current_time}
+Reason: system was likely offline. Results cover jobs posted since last run.
+```
+
+This is a non-blocking warning — pipeline continues normally after sending.
+
+**Startup validation (before any scraping):**
+
+```python
+checks = [
+    ("APIFY_TOKEN",         env var present),
+    ("ANTHROPIC_API_KEY",   env var present),
+    ("TELEGRAM_BOT_TOKEN",  env var present),
+    ("TELEGRAM_CHAT_ID",    env var present),
+    ("Telegram connectivity", send test message to bot),
+    ("Apify token",          validate via Apify API),
+    ("DB writable",          test INSERT on runs table),
+    ("Playwright",           launch + close one browser page),
+]
+# Any check fails → print clear error, send Telegram alert if possible, exit(1)
+```
+
+**Pipeline execution:**
+
+1. Wrap entire pipeline in `try/except Exception`
+2. On unhandled exception → send Telegram alert: `"❌ IL Job Scraper run FAILED\n{exception}\nCheck errors.log"`
+3. Skip careers page scraping for companies with `scraper: linkedin_only`
+4. Run LinkedIn Agent, Careers Agent, and ATS Agent via `asyncio.gather()` — all three run
+   concurrently, but LinkedIn is the primary source and its results take priority in deduplication
+5. Pass all results to Enrichment Agent
+6. Write run record to `runs` table (including `run_id` used for expiry tracking)
+7. Trigger dashboard refresh
+8. Send Telegram digest
+
+### 5.2 Careers Agent (`careers_agent.py`)
+
+Scrape each active company's careers page (skipped for `linkedin_only` companies).
+
+Strategy per company (in order):
+
+1. `playwright_scraper.py` → headless Chromium, wait for JS render, extract jobs ← primary
+2. `httpx + BS4` → fast static fallback if Playwright returns empty
+3. Firecrawl MCP → only if `FIRECRAWL_API_KEY` is set AND both above returned empty
+4. Log failure to `errors.log` → skip → continue
+
+- **Concurrency:** `asyncio.Semaphore(5)` — max 5 companies simultaneously
+- **Playwright pages:** `asyncio.Semaphore(5)` — 30GB RAM confirmed, 5 concurrent pages safe
+- **Rate limiting:** 2–3s random delay between companies
+- **User-Agent:** rotate via `fake-useragent` on every httpx request
+
+### 5.3 LinkedIn Agent (`linkedin_agent.py`)
+
+Uses Apify Actor `curious_coder/linkedin-jobs-scraper` — no direct LinkedIn requests made.
+
+**Known issue — geoid filter bug (April 2026):** The Actor's geoid location filter is currently
+broken and returns global results instead of country-specific ones. Do NOT use the `geoid`
+parameter. Use pre-built LinkedIn search URLs instead — location is baked into the URL,
+bypassing the broken filter entirely.
+
+LinkedIn is the primary source. It has the broadest coverage, most up-to-date postings, and
+surfaces companies not in the seed list. All other sources supplement it.
+
+**Query strategy — URL-based Israel-wide queries (not per-company):**
+
+- Build 8 LinkedIn search URLs — one per role category — and pass them as Actor input
+- Each URL has `location=Israel` encoded directly, plus `f_TPR=r604800` (last 7 days) to match
+  three-times-weekly run cadence
+- Each query returns up to 50 results — the top 50 by LinkedIn's own relevance ranking for that
+  search URL. LinkedIn's algorithm surfaces the most suitable matches first; 50 balances coverage
+  against cost without returning the low-relevance long tail.
+- No company filter on LinkedIn results — keep all Israel-based results regardless of whether
+  the company is in `companies.yaml`. This discovers new companies automatically.
+- Work type: parse from `workType` field in Actor output — tag `work_mode` accordingly
+- Retry once after 30s on Actor error
+- New companies discovered via LinkedIn are logged to `new_companies.log` for optional manual
+  review and addition to `companies.yaml`
+
+**LinkedIn search URL template:**
+
+```python
+BASE = "https://www.linkedin.com/jobs/search/"
+
+ROLE_URLS = {
+    "devops_engineer":          f"{BASE}?keywords=DevOps+Engineer&location=Israel&f_TPR=r604800",
+    "junior_platform_engineer": f"{BASE}?keywords=Platform+Engineer&location=Israel&f_TPR=r604800",
+    "sre":                      f"{BASE}?keywords=Site+Reliability+Engineer&location=Israel&f_TPR=r604800",
+    "cloud_support":            f"{BASE}?keywords=Cloud+Support+Engineer&location=Israel&f_TPR=r604800",
+    "it_operations":            f"{BASE}?keywords=IT+Operations+Engineer&location=Israel&f_TPR=r604800",
+    "release_engineer":         f"{BASE}?keywords=Release+Engineer&location=Israel&f_TPR=r604800",
+    "jira_admin":               f"{BASE}?keywords=Jira+Administrator&location=Israel&f_TPR=r604800",
+    "technical_support":        f"{BASE}?keywords=Technical+Support+Engineer&location=Israel&f_TPR=r604800",
+}
+```
+
+Generate search URLs in an incognito browser window (as Actor docs recommend) to verify each
+URL returns Israel-scoped results before the first production run. Save verified URLs to
+`config/linkedin_urls.yaml` so they can be updated without touching code if LinkedIn changes
+URL structure.
+
+**Actor input schema:**
+
+```json
+{
+  "urls": ["<role_url_string>"],
+  "maxJobs": 50,
+  "scrapeCompany": false
+}
+```
+
+> **Note:** the Actor (`curious_coder/linkedin-jobs-scraper`) takes a plain string array under
+> `urls`, NOT `searchUrls: [{url: ...}]`. Using the wrong schema silently produces 0 results.
+> Verified against actual Actor behaviour.
+
+`scrapeCompany: false` — disables company detail scraping, which adds latency and cost. Company
+name and location come from the job listing itself.
+
+### 5.4 Job Boards Agent (`job_boards_agent.py`)
+
+Runs AllJobs, Drushim, Greenhouse, and Lever scrapers concurrently via `asyncio.gather()`.
+
+**Greenhouse (`scrapers/greenhouse.py`):**
+
+```
+API:      GET https://boards-api.greenhouse.io/v1/boards/{slug}/jobs
+Auth:     None — fully public JSON API
+Response: {"jobs": [{"title": "...", "location": {"name": "..."}, "absolute_url": "..."}]}
+Parse:    JSON only — no BeautifulSoup needed
+Filter:   client-side by role keywords + Israel location string
+Fallback: skip + log
+```
+
+Greenhouse is the most widely used ATS in Israeli Hi-Tech. ~50 lines of code, pure JSON, no
+proxy needed.
+
+**Confirmed Greenhouse companies** (add `greenhouse_slug` to `companies.yaml`):
+
+| Company | greenhouse_slug | Confirmed |
+|---------|----------------|-----------|
+| WalkMe | walkme | ✓ |
+| Armis | armis | ✓ |
+| BigPanda | bigpanda | ✓ |
+| SentinelOne | sentinelone | ✓ |
+| Snyk | snyk | ✓ |
+| Wiz | wiz | ✓ |
+| Varonis | varonis | verify at build time |
+| Aqua Security | aquasecurity | verify at build time |
+| Transmit Security | transmitsecurity | verify at build time |
+| Lightricks | lightricks | verify at build time |
+| Innovid | innovid | verify at build time |
+| Perion | perion | verify at build time |
+| Similarweb | similarweb | verify at build time |
+| Outbrain | outbrain | verify at build time |
+
+```bash
+python main.py verify-greenhouse
+# Tests GET https://boards-api.greenhouse.io/v1/boards/{slug}/jobs for each slug
+# Prints ✓/✗ per company. Failed slugs fall back to LinkedIn/AllJobs automatically.
+```
+
+**Lever (`scrapers/lever.py`):**
+
+```
+API:      GET https://api.lever.co/v0/postings/{slug}?mode=json
+Auth:     None — fully public JSON API
+Response: [{"text": "Job Title", "categories": {"location": "..."}, "hostedUrl": "..."}]
+Parse:    JSON only — no BeautifulSoup needed
+Filter:   client-side by role keywords + Israel location string
+Fallback: skip + log
+```
+
+**Confirmed Lever companies** (add `lever_slug` to `companies.yaml`):
+
+| Company | lever_slug | Confirmed |
+|---------|-----------|-----------|
+| AppsFlyer | appsflyer | ✓ |
+| Fiverr | fiverr | verify at build time |
+| Cato Networks | catonetworks | verify at build time |
+| ironSource | ironsource | verify at build time |
+| AudioCodes | audiocodes | verify at build time |
+| Allot | allot | verify at build time |
+| Radware | radware | verify at build time |
+| Kaltura | kaltura | verify at build time |
+
+```bash
+python main.py verify-lever
+# Tests GET https://api.lever.co/v0/postings/{slug}?mode=json for each slug
+```
+
+**Shared Playwright helper (`scrapers/playwright_scraper.py`):**
+
+```python
+async def scrape_with_playwright(url: str, wait_selector: str = None) -> str:
+    """
+    Launch headless Chromium, navigate to URL, wait for selector or 3s,
+    return page HTML. Shared by careers_agent, alljobs, drushim scrapers.
+    Browser instance reused across calls within a run (don't launch per-page).
+    Max 5 concurrent Playwright pages (asyncio.Semaphore(5)) — 30GB RAM host.
+    """
+```
+
+### 5.5 Enrichment Agent (`enrichment_agent.py`)
+
+Processes all raw `JobPosting` objects from all three agents.
+
+**Step 0 — Multinational exclusion (before deduplication):**
+
+- Load `company_exclude` list from `roles.yaml`
+- Discard any job where `company_name` fuzzy-matches an excluded company (threshold 90%)
+- Log discarded count per run — visible in dashboard and Telegram digest
+- Configurable via `roles.yaml` — no code change needed to add/remove companies
+
+**Step 1 — Deduplication:**
+
+- Exact match on `job_url`
+- Fuzzy: title + company name > 90% similarity → keep higher-priority source
+- Priority: `linkedin > careers_page > greenhouse > lever > alljobs > drushim`
+
+**Relative date parsing** (applied before deduplication):
+
+AllJobs and Drushim post relative dates ("3 days ago", "לפני שבוע"). Resolve to absolute ISO
+dates at scrape time:
+
+```python
+def parse_relative_date(text: str, scraped_at: datetime) -> str:
+    """
+    Resolves relative date strings to ISO 8601 UTC.
+    Handles English and Hebrew variants.
+    Returns scraped_at as fallback if unparseable.
+
+    Examples:
+      "today" / "היום"              → scraped_at
+      "yesterday" / "אתמול"         → scraped_at - 1 day
+      "3 days ago" / "לפני 3 ימים"  → scraped_at - 3 days
+      "a week ago" / "לפני שבוע"    → scraped_at - 7 days
+      "2 weeks ago"                  → scraped_at - 14 days
+      "a month ago"                  → scraped_at - 30 days
+    """
+```
+
+Place this utility in `scrapers/utils.py` and call it from AllJobs and Drushim scrapers before
+returning `JobPosting` objects. Greenhouse and Lever return structured dates from their JSON
+APIs — no relative date parsing needed.
+
+**Step 2 — Geo resolution:**
+
+- Parse `location_raw` → extract city, region, country
+- City alias map (in `roles.yaml` geolocation block)
+- Region assignment: `central` / `north` / `south` / `other`
+- Discard non-Israel jobs with no Remote signal
+- Work mode: LinkedIn structured field first → keyword scan (English) → default In Office
+
+**Step 3 — Seniority filter:**
+
+- Detect seniority signals in title + first 300 chars of description
+- Apply per-role rules — hard discard non-matching
+- `unknown` seniority treated as `mid` for filtering purposes
+
+**Step 4 — Relevance scoring (Claude API — new jobs only):**
+
+- Only score jobs where `is_new = 1`. Already-stored jobs keep their existing score. This
+  reduces token cost by ~80% after the first run.
+- Batch 20 new jobs per API call
+- Model: `claude-sonnet-4-6`, `max_tokens: 1024` (from `config/settings.yaml` under the
+  `scoring:` block as `max_tokens`)
+- Enable prompt caching on the system prompt via `cache_control: {"type": "ephemeral"}` —
+  reduces cost ~90% on the cached portion
+- On failure: assign 0.5, log warning, continue
+
+**Scoring system prompt (exact — do not paraphrase):**
+
+```
+You are a job relevance scorer for a job seeker in Israel with this profile:
+- 15+ years experience in QA engineering, Atlassian administration (Jira/Confluence), and DevOps-adjacent work
+- Strong: Linux, Git, Docker, CI/CD pipelines, Jira administration, test automation
+- Targeting: DevOps Engineer (junior/mid), Platform Engineer (junior/mid), SRE (junior/mid),
+  Cloud Support Engineer, IT Operations, Release Engineer, Jira Administrator (senior), Technical Support Engineer
+- Location: Israel, prefers central region
+- Seeking permanent employment only
+
+Score each job 0.0–1.0 based on fit. Rules:
+- 0.9–1.0: near-perfect match to role category AND seniority AND tech stack
+- 0.7–0.89: good match, minor gaps (one missing technology, slightly off seniority)
+- 0.5–0.69: partial match (right domain but wrong level, or adjacent role)
+- 0.3–0.49: weak match (tangentially related)
+- 0.0–0.29: poor match or clearly outside target roles
+
+Penalise: roles requiring 5+ years for junior/mid targets, pure management roles, sales engineering, non-Israeli locations.
+Boost: roles mentioning Linux, Docker, Kubernetes, CI/CD, Jenkins, GitHub Actions, Jira, Atlassian, Python, Bash, AWS, Azure.
+
+Return ONLY a JSON array, no preamble, no markdown:
+[{"job_id": "...", "score": 0.85}, ...]
+```
+
+**Step 5 — Ranking score (composite):**
+
+After relevance scoring, compute a `rank_score` used for dashboard ordering:
+
+```python
+days_old = (now - scraped_at).days
+recency_factor = max(0.5, 1.0 - (days_old * 0.02))   # loses 2%/day, floor 50%
+region_boost = 1.1 if region == "central" else 1.0
+rank_score = relevance_score * recency_factor * region_boost
+```
+
+Dashboard sorts by `rank_score` descending. `relevance_score` stored in DB unchanged.
+
+**Step 6 — Write to DB:**
+
+- `INSERT OR IGNORE` on `job_url` — idempotent
+- Set `is_new = 1` only for jobs not seen before
+- After writing, check for job expiry: set `active = 0` on jobs not seen in the last 3
+  consecutive runs (tracked via `last_seen_run_id` column)
+
+---
+
+## 6. Data Models (Pydantic)
+
+```python
+from pydantic import BaseModel
+
+class JobPosting(BaseModel):
+    company_name: str
+    title: str
+    location_raw: str = ""
+    city: str = ""
+    region: str = "other"
+    country: str = "Israel"
+    work_mode: str = "Unknown"
+    geo_confirmed: bool = False
+    job_url: str
+    source: str                    # linkedin|careers_page|greenhouse|lever|alljobs|drushim
+    posted_date: str | None = None
+    seniority: str = "unknown"
+    role_category: str = ""
+    relevance_score: float = 0.5
+    raw_description: str = ""
+
+class RunSummary(BaseModel):
+    started_at: str
+    completed_at: str
+    jobs_found: int
+    jobs_new: int
+    errors: int
+    status: str
+    sources: dict[str, int]
+```
+
+---
+
+## 7. CLI Interface
+
+```bash
+# Core
+python main.py init                              # Init DB + verify MCP connections
+python main.py run                               # Full pipeline
+python main.py run --dashboard                   # Run + show dashboard after
+python main.py run --dry-run                     # Scrape but don't write to DB
+python main.py run --company "monday.com"        # Single company test
+python main.py run --agent careers               # Single agent
+python main.py run --agent linkedin
+python main.py run --agent boards
+
+# Dashboard & filtering
+python main.py dashboard                         # Show latest results
+python main.py dashboard --work-mode hybrid
+python main.py dashboard --work-mode remote
+python main.py dashboard --region central
+python main.py dashboard --role jira_admin
+python main.py dashboard --source alljobs
+python main.py dashboard --score-min 0.8         # override alert threshold for display
+python main.py diff                              # New jobs since last run only
+
+# Stats
+python main.py stats                             # Last 30 days summary
+python main.py stats --period 7d                 # Last 7 days
+python main.py stats --period 90d
+
+# Application tracking
+python main.py mark --job-id 42 --status applied
+python main.py mark --job-id 42 --status interviewing
+python main.py mark --job-id 42 --status offer
+python main.py mark --job-id 42 --status rejected
+
+# Export
+python main.py export --output ./exports/
+
+# Maintenance
+python main.py cleanup                           # Delete raw_description for rejected/expired jobs >60 days
+python main.py cleanup --older-than 90d          # Custom age threshold
+python main.py verify-greenhouse                 # Validate all Greenhouse slugs via public API
+python main.py verify-lever                      # Validate all Lever slugs via public API
+python main.py verify-linkedin                   # Test each LinkedIn search URL returns Israel results
+python main.py backup                            # Copy DB to /path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db
+
+# Company management
+python main.py add-company --name "Wiz" --careers-url "https://wiz.io/careers"
+python main.py list-companies
+python main.py set-scraper --company "Check Point" --mode linkedin_only
+
+# Notifications
+python main.py telegram --test
+```
+
+---
+
+## 8. Terminal Dashboard Spec
+
+```
+╔═══════════════════════════════════════════════════════════════════════╗
+║            IL Job Scraper  —  Last run: Mon 16 Jun 08:03  🇮🇱          ║
+╠═══════════╦═══════════╦══════════════╦═════════════╦═════════════════╣
+║ Companies ║  Sources  ║  Jobs Found  ║  New Today  ║    Pipeline     ║
+║    54     ║  5 active ║     187      ║    🔥 23    ║   ✓ 3m 44s     ║
+╠═══════════╩═══════════╩══════════════╩═════════════╩═════════════════╣
+║  In Office: 94    Hybrid: 71    Remote: 22   ║  Central: 142  Other: 45  ║
+╠═══════════════════════════════════════════════════════════════════════╣
+║ NEW JOBS — central first, sorted by score                             ║
+║ ★★★★★  monday.com        DevOps Engineer           🏢 Tel Aviv      ║
+║ ★★★★★  JFrog             Junior Platform Engineer   🔀 Herzliya      ║
+║ ★★★★☆  CyberArk          Jira Administrator (Sr)    🏢 Beer Sheva    ║
+║ ★★★★☆  Cato Networks     SRE                        🏠 Remote        ║
+║ ★★★☆☆  Wix               IT Operations Engineer     🏢 Tel Aviv      ║
+║   [+18 more — python main.py dashboard]                              ║
+╠═══════════════════════════════════════════════════════════════════════╣
+║ STATUS TRACKER                                                        ║
+║  Applied: 3   Interviewing: 1   Offers: 0   Rejected: 2              ║
+╠═══════════════════════════════════════════════════════════════════════╣
+║ SOURCES          ║ ERRORS                                            ║
+║ linkedin:  187   ║  2 errors — see errors.log                        ║
+║ careers:   82    ║  new companies: 4 → new_companies.log             ║
+║ greenhouse: 31   ║  excluded (multinationals): 12                    ║
+║ lever:      11   ║                                                   ║
+║ alljobs:   24    ║                                                   ║
+║ drushim:    9    ║                                                   ║
+╚═══════════════════════════════════════════════════════════════════════╝
+  🏢 In Office   🔀 Hybrid   🏠 Remote
+```
+
+---
+
+## 9. Telegram Notifications
+
+**Setup:**
+
+```bash
+# 1. Create bot: message @BotFather on Telegram → /newbot
+# 2. Get your chat ID: message @userinfobot
+# 3. Add to .env:
+TELEGRAM_BOT_TOKEN=your_bot_token
+TELEGRAM_CHAT_ID=your_chat_id
+```
+
+**Instant Alert (score ≥ 0.7 — sent immediately on discovery):**
+
+```
+🔔 New job match!
+
+📌 Junior Platform Engineer
+🏢 monday.com
+📍 Tel Aviv · Hybrid
+⭐ Score: 0.87 · Source: LinkedIn
+
+🔗 https://linkedin.com/jobs/view/...
+```
+
+**Run Digest (sent at end of each run):**
+
+```
+📊 IL Job Scraper — Run complete
+Mon 16 Jun 2026 · 08:07
+
+✅ 23 new jobs found  |  🗑 4 expired
+🔗 LinkedIn: 14  |  Careers: 5  |  Other: 4
+🏢 In Office: 11  🔀 Hybrid: 9  🏠 Remote: 3
+📍 Central: 18   Other: 5
+
+Top matches:
+1. DevOps Engineer @ monday.com ★★★★★
+2. Junior Platform Eng @ JFrog ★★★★★
+3. Jira Admin @ CyberArk ★★★★☆
+
+📋 Applied(3) · Interviewing(1)
+💰 Est. cost: ~$0.06
+⚠️ 2 scrape errors — check errors.log
+```
+
+---
+
+## 10. Configuration Files
+
+**`.env.example`:**
+
+```bash
+# MCP API Keys
+APIFY_TOKEN=your_token_here
+FIRECRAWL_API_KEY=your_key_here   # optional — leave blank to skip Firecrawl
+
+# Claude API (enrichment scoring)
+ANTHROPIC_API_KEY=your_key_here
+CLAUDE_SCORING_MODEL=claude-sonnet-4-6
+
+# Telegram
+TELEGRAM_BOT_TOKEN=your_bot_token_here
+TELEGRAM_CHAT_ID=your_chat_id_here
+TELEGRAM_ALERT_THRESHOLD=0.7
+
+# Geolocation
+GEO_COUNTRY=Israel
+GEO_WORK_MODES=In Office,Hybrid,Remote
+GEO_PREFERRED_REGION=central
+
+# Scraping limits
+MAX_CONCURRENT_COMPANIES=5
+MAX_PLAYWRIGHT_PAGES=5
+MAX_LINKEDIN_RESULTS_PER_QUERY=50
+REQUEST_DELAY_MIN=2.0
+REQUEST_DELAY_MAX=3.0
+MAX_COMPANIES_TOTAL=200
+
+# Schedule — Sunday, Tuesday, Thursday
+RUN_DAYS=sunday,tuesday,thursday
+RUN_TIME=08:00
+```
+
+**`config/companies.yaml` (sample entries):**
+
+```yaml
+companies:
+  - name: monday.com
+    careers_url: https://monday.com/careers
+    linkedin_slug: monday-com
+    scraper: full
+
+  - name: Check Point
+    careers_url: https://www.checkpoint.com/careers
+    linkedin_slug: check-point-software-technologies
+    scraper: linkedin_only   # Workday ATS — careers page not scrapeable
+
+  - name: JFrog
+    careers_url: https://jfrog.com/careers
+    linkedin_slug: jfrog
+    scraper: full
+
+  - name: Wiz
+    careers_url: https://wiz.io/careers
+    linkedin_slug: wiz-io
+    scraper: full
+    greenhouse_slug: wiz    # confirmed
+
+  - name: AppsFlyer
+    careers_url: https://www.appsflyer.com/careers
+    linkedin_slug: appsflyer
+    scraper: full
+    lever_slug: appsflyer   # confirmed
+```
+
+**`config/roles.yaml` (geolocation block):**
+
+```yaml
+geolocation:
+  country: Israel
+  preferred_region: central
+  require_confirmed: false
+
+company_exclude:
+  # Large multinationals with Israeli offices — rarely hire junior/mid via cold LinkedIn apply.
+  # Jobs from these companies are discarded before DB write regardless of source.
+  - Amazon
+  - Google
+  - Microsoft
+  - Apple
+  - Meta
+  - IBM
+  - Oracle
+  - Cisco
+  - SAP
+  - Intel
+  central_cities:
+    - Tel Aviv
+    - Herzliya
+    - Ramat Gan
+    - Petah Tikva
+    - Ra'anana
+    - Rehovot
+    - Netanya
+    - Holon
+    - Bnei Brak
+    - Kfar Saba
+    - Hod HaSharon
+    - Modi'in
+    - Yehud
+    - Rishon LeZion
+  city_aliases:
+    "Tel Aviv-Yafo": "Tel Aviv"
+    "TLV": "Tel Aviv"
+    "TA": "Tel Aviv"
+    "תל אביב": "Tel Aviv"
+    "be'er sheva": "Beer Sheva"
+  work_mode_keywords:
+    in_office: ["on-site", "in-office", "office-based", "במשרד"]
+    hybrid: ["hybrid", "היברידי", "partial remote", "flexible"]
+    remote: ["remote", "fully remote", "work from home", "מרחוק", "WFH"]
+```
+
+---
+
+## 11. systemd Deployment
+
+**`/etc/systemd/system/il-job-scraper.service`:**
+
+```ini
+[Unit]
+Description=IL Job Scraper — three-times-weekly job scraper (Sun/Tue/Thu)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=igalhub
+WorkingDirectory=/home/igalhub/il-job-scraper
+EnvironmentFile=/home/igalhub/il-job-scraper/.env
+ExecStart=/home/igalhub/il-job-scraper/.venv/bin/python main.py run --dashboard
+ExecStartPost=/home/igalhub/il-job-scraper/.venv/bin/python main.py backup
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
+```
+
+**`/etc/systemd/system/il-job-scraper.timer`:**
+
+```ini
+[Unit]
+Description=Run IL Job Scraper on Sunday, Tuesday and Thursday at 08:00
+
+[Timer]
+OnCalendar=Sun,Tue,Thu *-*-* 08:00:00
+Persistent=true
+Unit=il-job-scraper.service
+
+[Install]
+WantedBy=timers.target
+```
+
+**Enable:**
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now il-job-scraper.timer
+sudo systemctl status il-job-scraper.timer
+journalctl -u il-job-scraper.service -f
+```
+
+---
+
+## 12. Testing Suite
+
+Current: 193 tests passing (as of v6.3). Test specs below serve as documentation and
+regression reference. All tests must pass before any change merges to main.
+
+### Structure
+
+```
+tests/
+├── unit/
+│   ├── test_seniority_filter.py
+│   ├── test_geo.py
+│   ├── test_enrichment.py
+│   ├── test_db.py
+│   ├── test_telegram.py
+│   ├── test_startup.py            # ⚠ pending — not yet written
+│   └── test_cli.py                # 5 tests — mark, dashboard filter, stats, verify
+├── integration/
+│   ├── test_careers_agent.py
+│   ├── test_linkedin_agent.py
+│   ├── test_job_boards_scrapers.py
+│   └── test_orchestrator.py       # 8 tests — pipeline coordination, failure handling
+└── fixtures/
+    ├── sample_greenhouse_response.json   # exists ✓
+    ├── sample_lever_response.json        # exists ✓
+    ├── sample_alljobs.html               # exists ✓
+    ├── sample_drushim.html               # exists ✓
+    ├── sample_comeet.html                # exists (stale — Comeet removed; keep or delete)
+    ├── sample_linkedin_results.json      # ⚠ missing — needs creating
+    ├── sample_careers_page.html          # ⚠ missing — needs creating
+    └── sample_companies.yaml             # ⚠ missing — needs creating
+```
+
+### Complete Test Cases
+
+```python
+# ─────────────────────────────────────────────────────────────────────────────
+# test_seniority_filter.py  (12 tests)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_jira_admin_senior_kept():
+    """'Senior Jira Administrator' → kept"""
+
+def test_jira_admin_junior_discarded():
+    """'Junior Jira Admin' → discarded before DB write"""
+
+def test_jira_admin_mid_discarded():
+    """'Jira Administrator' (no qualifier → mid) → discarded for jira_admin category"""
+
+def test_devops_junior_kept():
+    """'Junior DevOps Engineer' → kept"""
+
+def test_devops_senior_discarded():
+    """'Senior DevOps Engineer' → discarded"""
+
+def test_sre_junior_kept():
+    """'Junior Site Reliability Engineer' → kept"""
+
+def test_sre_senior_discarded():
+    """'Senior SRE' → discarded"""
+
+def test_technical_support_all_levels_kept():
+    """'Senior Technical Support Engineer' → kept; seniority: [any]"""
+
+def test_unknown_seniority_treated_as_mid():
+    """No seniority signal in title or description → unknown → treated as mid"""
+
+def test_seniority_from_years_in_description():
+    """'3-5 years experience' → mid; '7+ years' → senior"""
+
+def test_seniority_detected_from_description_only():
+    """Title='DevOps Engineer', description='We require 7+ years' → senior → discarded"""
+
+def test_seniority_conflict_title_wins():
+    """Title='Junior DevOps', description='5+ years required' → junior (title wins) → kept"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_geo.py  (12 tests)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_city_alias_tel_aviv_yafo():
+    """'Tel Aviv-Yafo' → city='Tel Aviv', region='central'"""
+
+def test_region_central_herzliya():
+    """'Herzliya' → region='central'"""
+
+def test_region_north_haifa():
+    """'Haifa' → region='north'"""
+
+def test_non_israel_discarded():
+    """location='London, UK', no Remote → discarded"""
+
+def test_remote_no_city_kept():
+    """work_mode='Remote', no city → kept, region='other'"""
+
+def test_work_mode_linkedin_field():
+    """f_WT=2 → work_mode='Remote'"""
+
+def test_work_mode_keyword_hybrid():
+    """'hybrid work model' in description → work_mode='Hybrid'"""
+
+def test_work_mode_hebrew_remote():
+    """'עבודה מרחוק' in description → work_mode='Remote'"""
+
+def test_multinational_excluded_amazon():
+    """company_name='Amazon Web Services Israel' → fuzzy matches 'Amazon' → discarded"""
+
+def test_multinational_excluded_google():
+    """company_name='Google Israel' → discarded"""
+
+def test_unknown_company_not_excluded():
+    """company_name='monday.com' → not in exclude list → kept"""
+
+def test_rank_score_central_boost():
+    """Two jobs, same relevance_score, different regions → central scores higher"""
+
+def test_rank_score_recency_decay():
+    """Same relevance_score, job A is 14 days old → job A rank_score lower than today's job"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_enrichment.py  (16 tests)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_dedup_exact_url():
+    """Same job_url from two sources → one kept (higher priority source)"""
+
+def test_dedup_fuzzy_title():
+    """'DevOps Eng - Senior' + 'Senior DevOps Engineer' same company → deduped"""
+
+def test_source_priority_linkedin_over_careers():
+    """Same job from linkedin and careers_page → linkedin version kept"""
+
+def test_source_priority_greenhouse_over_lever():
+    """Same job from greenhouse and lever → greenhouse kept"""
+
+def test_exclusion_runs_before_dedup():
+    """Amazon job enters pipeline → excluded in Step 0, never reaches deduplication"""
+
+def test_relevance_score_in_range():
+    """All scores 0.0–1.0"""
+
+def test_scoring_failure_assigns_default():
+    """Claude API timeout → score=0.5, pipeline continues"""
+
+def test_only_new_jobs_scored():
+    """10 jobs: 3 new, 7 existing → Claude API called exactly once (batch of 3)"""
+
+def test_existing_jobs_not_rescored():
+    """Job already in DB with score=0.8 → score unchanged after second run"""
+
+def test_scoring_batches_20_per_call():
+    """40 new jobs → exactly 2 Claude API calls"""
+
+def test_prompt_caching_header_sent():
+    """Claude API request includes cache_control: ephemeral on system prompt"""
+
+def test_is_new_true_first_appearance():
+    """Job URL not in DB → stored with is_new=True"""
+
+def test_is_new_false_second_run():
+    """Job URL already in DB → is_new=False on re-encounter"""
+
+def test_job_expires_after_3_missed_runs():
+    """Job last_seen_run_id = current_run_id - 3 → active set to False"""
+
+def test_job_not_expired_after_2_missed_runs():
+    """Job last_seen_run_id = current_run_id - 2 → still active"""
+
+def test_relative_date_english():
+    """'3 days ago' → scraped_at - timedelta(days=3)"""
+
+def test_relative_date_hebrew():
+    """'לפני שבוע' → scraped_at - timedelta(days=7)"""
+
+def test_relative_date_fallback():
+    """Unparseable string → returns scraped_at"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_db.py  (8 tests)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_duplicate_job_url_not_inserted():
+    """INSERT OR IGNORE: same job_url inserted twice → 1 row in DB"""
+
+def test_mark_applied_updates_status():
+    """mark(job_id, 'applied') → status='applied', status_updated set"""
+
+def test_mark_applied_sets_timestamp():
+    """status_updated timestamp is within 1s of mark() call time"""
+
+def test_backup_creates_dated_file(tmp_path):
+    """backup() copies DB to /path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db"""
+
+def test_cleanup_nulls_description_keeps_row():
+    """cleanup(older_than=60) → raw_description=None, job row still exists"""
+
+def test_cleanup_skips_recent_jobs():
+    """cleanup(older_than=60): job posted 30 days ago → raw_description unchanged"""
+
+def test_v2_tables_present_and_empty():
+    """contacts and outreach_drafts tables exist in schema with 0 rows"""
+
+def test_run_record_schema_complete():
+    """runs table accepts all fields including estimated_cost JSON and jobs_expired"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_telegram.py  (8 tests)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_alert_threshold_069_no_alert():
+    """Job with relevance_score=0.69 → no instant alert sent"""
+
+def test_alert_threshold_07_sends_alert():
+    """Job with relevance_score=0.70 → instant alert sent"""
+
+def test_alert_message_format():
+    """Alert message contains: job title, company, city, work_mode, score, job_url"""
+
+def test_digest_includes_source_counts():
+    """Run digest message includes per-source job counts"""
+
+def test_digest_includes_cost_estimate():
+    """Run digest message includes estimated cost line"""
+
+def test_digest_includes_expired_count():
+    """Run digest shows count of jobs expired this run"""
+
+def test_telegram_failure_is_non_fatal():
+    """Telegram API returns 500 → exception caught, pipeline continues, error logged"""
+
+def test_late_run_alert_format():
+    """Late-run alert contains scheduled time, actual time, and delay duration"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_startup.py  (4 tests) ⚠ PENDING — file not yet created
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_missing_apify_token_exits_with_message(monkeypatch):
+    """APIFY_TOKEN unset → startup raises SystemExit with clear error message"""
+
+def test_missing_telegram_token_exits_with_message(monkeypatch):
+    """TELEGRAM_BOT_TOKEN unset → startup raises SystemExit with clear error message"""
+
+def test_db_write_check_passes(tmp_path):
+    """Valid SQLite DB → startup DB check passes without error"""
+
+def test_playwright_check_passes():
+    """Playwright can launch and close Chromium → check passes"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_cli.py  (5 tests)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_mark_applied_updates_db(runner):
+    """CLI: python main.py mark --job-id 1 --status applied → DB row updated"""
+
+def test_dashboard_filter_work_mode(runner):
+    """CLI: python main.py dashboard --work-mode hybrid → only Hybrid jobs shown"""
+
+def test_dashboard_filter_region(runner):
+    """CLI: python main.py dashboard --region central → only central jobs shown"""
+
+def test_stats_30d_covers_correct_window(runner):
+    """CLI: python main.py stats --period 30d → counts jobs from last 30 days only"""
+
+def test_verify_greenhouse_output_format(runner, respx_mock):
+    """CLI: python main.py verify-greenhouse → prints ✓/✗ per slug"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_careers_agent.py  (8 tests — integration)
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def test_firecrawl_success():
+    """Firecrawl returns Markdown → jobs extracted"""
+
+async def test_firecrawl_fail_triggers_playwright():
+    """Firecrawl returns empty → Playwright called"""
+
+async def test_both_fail_logs_and_continues():
+    """Firecrawl + Playwright both fail → error logged, pipeline continues"""
+
+async def test_linkedin_only_company_skipped():
+    """Company with scraper='linkedin_only' → careers agent skips entirely"""
+
+async def test_careers_semaphore_limits_concurrency():
+    """50 companies queued → max 5 scraping simultaneously (Semaphore(5))"""
+
+async def test_careers_delay_between_requests():
+    """Between each company request → asyncio.sleep called with value in [2.0, 3.0]"""
+
+async def test_playwright_browser_reused_across_pages():
+    """10 companies via Playwright → browser.launch() called exactly once"""
+
+async def test_careers_timeout_respected():
+    """Mock page hangs beyond timeout → TimeoutError caught, company skipped"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_linkedin_agent.py  (8 tests — integration)
+# ─────────────────────────────────────────────────────────────────────────────
+
+def test_linkedin_urls_contain_israel():
+    """All 8 ROLE_URLS contain 'location=Israel'"""
+
+def test_linkedin_urls_have_recency_filter():
+    """All 8 ROLE_URLS contain 'f_TPR=r604800'"""
+
+def test_linkedin_urls_unique_per_role():
+    """Each of the 8 ROLE_URLS is distinct (no duplicate queries)"""
+
+async def test_apify_actor_input_schema():
+    """Actor called with maxJobs=50, scrapeCompany=false"""
+
+async def test_linkedin_non_israel_result_discarded():
+    """Result with location='London, UK' → discarded before enrichment"""
+
+async def test_linkedin_excluded_company_discarded():
+    """Result with company_name='Amazon Web Services Israel' → discarded"""
+
+async def test_unknown_company_logged_to_file():
+    """Result for company not in companies.yaml → company name written to new_companies.log"""
+
+async def test_linkedin_retry_on_actor_error():
+    """First Apify call raises error → retried once → second call succeeds"""
+
+async def test_linkedin_skip_on_persistent_failure():
+    """Both Apify attempts fail → query skipped, error logged, pipeline continues"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_job_boards_scrapers.py  (8 tests — integration)
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def test_greenhouse_extracts_jobs():
+    """Greenhouse JSON fixture → correct title, URL, location extracted per job"""
+
+async def test_greenhouse_filters_non_israel():
+    """Greenhouse response includes 'New York' job → discarded, only Israel jobs kept"""
+
+async def test_greenhouse_date_is_iso():
+    """Greenhouse posted_at field → stored as ISO 8601 string, no relative parsing"""
+
+async def test_greenhouse_invalid_slug_skipped():
+    """GET returns 404 → company skipped, error logged, pipeline continues"""
+
+async def test_lever_extracts_jobs():
+    """Lever JSON fixture → correct title, URL, location extracted per job"""
+
+async def test_lever_filters_non_israel():
+    """Lever response includes 'Berlin' job → discarded"""
+
+async def test_lever_invalid_slug_skipped():
+    """GET returns 404 → company skipped, error logged, pipeline continues"""
+
+async def test_greenhouse_and_lever_run_concurrently():
+    """Both scrapers start before either finishes → asyncio.gather confirmed"""
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# test_orchestrator.py  (8 tests — integration)
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def test_full_pipeline_mocked():
+    """All agents mocked → DB populated, Telegram digest called, run record written"""
+
+async def test_run_record_written():
+    """Each run → row inserted in runs table with correct job counts"""
+
+async def test_run_record_includes_cost_estimate():
+    """run record estimated_cost JSON contains apify and claude keys"""
+
+async def test_run_record_includes_expired_count():
+    """jobs expired this run reflected in runs.jobs_expired"""
+
+async def test_late_run_sends_telegram_alert():
+    """Mock current time as 10:14, scheduled 08:00 → Telegram late-run alert sent before pipeline"""
+
+async def test_late_run_under_60min_no_alert():
+    """Mock current time as 08:45, scheduled 08:00 → no late-run alert"""
+
+async def test_pipeline_failure_sends_telegram_alert():
+    """LinkedIn agent raises RuntimeError → caught by Orchestrator → Telegram failure alert sent"""
+
+async def test_one_agent_failure_others_continue():
+    """Greenhouse agent raises exception → LinkedIn + Careers agents still complete"""
+```
+
+### Running the Suite
+
+```bash
+# All tests
+pytest tests/ -v --tb=short
+
+# Unit only (no network, fast)
+pytest tests/unit/ -v
+
+# Integration only (uses mocked MCPs)
+pytest tests/integration/ -v
+
+# Single file
+pytest tests/unit/test_enrichment.py -v
+
+# With coverage report
+pytest tests/ --cov=agents --cov=scrapers --cov=storage --cov-report=html
+
+# Stop on first failure (useful during development)
+pytest tests/ -x --tb=short
+```
+
+### Coverage Targets
+
+```
+agents/          → 90%+ line coverage
+scrapers/        → 85%+ line coverage
+storage/db.py    → 95%+ line coverage (critical path)
+notifications/   → 80%+ line coverage
+```
+
+---
+
+## 13. Error Handling
+
+| Failure | Behavior |
+|---------|---------|
+| Firecrawl returns empty | Fall through to Playwright |
+| Playwright times out | Log + skip company |
+| Apify Actor error | Retry once after 30s → skip query |
+| Apify returns non-Israel results | Enrichment geo filter discards them; log warning; check `linkedin_urls.yaml` |
+| AllJobs / Drushim 403 | Playwright fallback → skip if still blocked |
+| Claude API timeout | Retry once after 5s → assign 0.5 score |
+| Telegram send failure | Log error, pipeline completes normally |
+| SQLite locked | Retry 500ms delay, max 5 retries |
+
+All errors → `errors.log`: `timestamp · agent · company · exception message`.
+
+---
+
+## 14. Implementation Rules for Claude Code
+
+1. **Backup** — `python main.py backup` copies `data/il-job-scraper.db` to
+   `/path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db`. Create the target dir
+   if it doesn't exist. Print confirmation with file size.
+
+2. **Relative dates** — always call `parse_relative_date()` on `posted_date` before storing.
+   Never store "3 days ago" in the DB — only absolute ISO dates or null.
+
+3. **Greenhouse slugs** — read from `greenhouse_slug` field in `companies.yaml`. Run
+   `python main.py verify-greenhouse` once after setup. Failed slugs fall back to
+   linkedin/alljobs automatically.
+
+4. **Lever slugs** — read from `lever_slug` field in `companies.yaml`. Run
+   `python main.py verify-lever` once after setup. Failed slugs fall back to linkedin/alljobs
+   automatically.
+
+5. **No Comeet** — removed entirely. Do not implement a Comeet scraper.
+
+6. **DB cleanup** — `python main.py cleanup` deletes `raw_description` TEXT for jobs older than
+   60 days with status in `(rejected, expired)`. Run manually or add to a monthly cron. Never
+   delete the job row itself.
+
+7. **No Bright Data** — removed entirely. Never add it back without explicit instruction.
+
+8. **Never hardcode API keys** — always from `.env` via `python-dotenv`
+
+9. **Always async for all I/O:** scraping, DB, API calls, Telegram
+
+10. **Playwright is primary for careers pages** — not a fallback. Launch once per run, reuse
+    across pages, close at end. Cap at 5 concurrent pages (`asyncio.Semaphore(5)`) — host has
+    30GB RAM.
+
+11. **Firecrawl is optional** — only call if `FIRECRAWL_API_KEY` is set AND Playwright + httpx
+    both returned empty. Never call on every page.
+
+12. **LinkedIn is the primary source** — 50 results per query (top 50 by LinkedIn relevance
+    ranking), 8 queries per run, no company filter. All Israel-based results are kept regardless
+    of whether the company is in `companies.yaml`.
+
+13. **LinkedIn queries are URL-based** — 8 pre-built search URLs in `config/linkedin_urls.yaml`,
+    one per role category. Location is encoded in the URL (`location=Israel`). Never use the
+    Actor's `geoid` parameter — it has a known bug (April 2026) that ignores the filter and
+    returns global results.
+
+14. **New company discovery via LinkedIn** — companies found in LinkedIn results not in
+    `companies.yaml` are logged to `new_companies.log`. Do not auto-add them — log for manual
+    review.
+
+15. **Only score `is_new = 1` jobs** — never re-score existing jobs. Reduces token cost ~80%
+    after first run.
+
+16. **Prompt caching** — use `cache_control: {"type": "ephemeral"}` on the scoring system
+    prompt. Do not skip this.
+
+17. **Scoring prompt** — use the exact prompt in Section 5.5 Step 4. Do not paraphrase or
+    rewrite it.
+
+18. **Rank score** — compute `rank_score = relevance_score × recency_factor × region_boost`
+    after scoring. Sort all dashboard output by `rank_score`, not `relevance_score`.
+
+19. **Job expiry** — after each run, set `active = 0` on jobs where
+    `last_seen_run_id < (current_run_id - 3)`. Log count as `jobs_expired` in run record.
+
+20. **Consecutive failures** — increment `companies.consecutive_failures` when a company fails
+    all scraper fallbacks. At 3: auto-set `scraper = linkedin_only`, send Telegram warning.
+
+21. **Cost estimate** — after each run, calculate estimated cost: Apify (8 calls × $0.006),
+    Claude Sonnet (tokens used × rate). Store in `runs.estimated_cost` JSON as
+    `{"apify": ..., "claude": ..., "total": ...}`. Key is `"claude"` (model-agnostic — survives
+    haiku/sonnet swaps).
+    > ⚠ **Code fix required:** `orchestrator.py` `_estimate_cost()` currently returns `"haiku"`
+    > key — rename to `"claude"` and update `test_run_record_includes_cost_estimate` to match.
+
+22. **Startup validation** — validate all required env vars, Telegram connectivity, Apify token,
+    DB write, Playwright launch before any scraping. Fail fast on any check failure.
+
+23. **Run failure alert** — wrap entire Orchestrator pipeline in `try/except`. On unhandled
+    exception: send Telegram `"❌ IL Job Scraper run FAILED\n{exception}"`, write failed run to
+    DB, exit.
+
+24. **Graceful degradation** — MCP unavailable at startup → log warning, disable that source,
+    continue
+
+25. **Idempotent runs** — `INSERT OR IGNORE` on `job_url`; re-running never duplicates
+
+26. **`linkedin_only` companies** — Orchestrator must check `scraper` field before dispatching
+    Careers Agent
+
+27. **Seniority filter is hard** — discard before DB write, not stored at all. Rationale:
+    seniority is a primary filter for your search (Jira Admin = Senior only; DevOps/SRE =
+    Junior/Mid only). Storing irrelevant seniority jobs adds noise with no benefit. The role
+    keyword expansion in `roles.yaml` is broad enough that false positives are rare.
+
+28. **Source priority on conflict** — `linkedin > careers_page > greenhouse > lever > alljobs > drushim`
+
+29. **Central region jobs ranked first** in dashboard and Telegram output (enforced via
+    `rank_score` region boost)
+
+30. **Claude API model for scoring** — `claude-sonnet-4-6`, `max_tokens: 1024` (authoritative
+    value in `config/settings.yaml` under `scoring: max_tokens` — do not hardcode in agent code)
+
+31. **Schedule** — Sunday, Tuesday and Thursday only. systemd
+    `OnCalendar=Sun,Tue,Thu *-*-* 08:00:00`
+
+32. **Dates** — ISO 8601 UTC strings in SQLite
+
+33. **No Hebrew job titles** — if title is entirely Hebrew characters, skip
+
+34. **systemd units** — `systemd/` folder has `igalv` hardcoded (current deployment). If
+    deploying on a different machine, update `igalv` to the target Linux username.
+
+35. **gh CLI** — use `gh` for all GitHub operations (repo create, push, view). Credentials are
+    already set from the DevOps-Study-Hub project. Never store tokens in the codebase.
+
+36. **v2 schema** — `contacts` and `outreach_drafts` tables exist in schema from day 1. Leave
+    empty in v1. Do not remove them.
+
+---
+
+## 15. Cost Summary
+
+| Component | Cost model | Estimated monthly |
+|-----------|-----------|------------------|
+| Apify | 4,800 results/month @ $1.00/1,000 results (50 results × 8 queries × 12 runs/month) | ~$4.80 |
+| Firecrawl | Optional fallback only — well within free tier | $0 |
+| Claude Sonnet 4.6 | ~400 new jobs/run × 3/week × 4 weeks; prompt caching ~90% reduction | ~$2–4 |
+| Playwright | Local Chromium — free | $0 |
+| AllJobs / Drushim / Greenhouse / Lever | Direct HTTP + free JSON API | $0 |
+| Telegram Bot API | Free | $0 |
+| systemd local | No cloud | $0 |
+| **Total** | | **~$7–9/mo** |
+
+Cost basis: 50 LinkedIn results × 8 role queries × 12 runs/month (Sun/Tue/Thu) = 4,800 Apify
+results/month.
+
+Apify free credit: The $5 free platform credit covers ~1 month at $4.80/month, then $4.80/month
+ongoing.
+
+Model: `claude-sonnet-4-6` for active job search. Swap to `claude-haiku-4-5` in `.env` once
+search winds down to reduce cost to ~$0.60/month. Reserve Opus for v2 Outreach Agent only.
+
+---
+
+## 16. Resilience & Downtime Handling
+
+### What happens if the system is down
+
+| Scenario | Behaviour |
+|----------|---------|
+| Machine off at 08:00 Mon | systemd `Persistent=true` — run fires immediately on next boot. Results arrive late, not lost. |
+| Machine reboots mid-run | Partial run leaves no corruption — all DB writes use `INSERT OR IGNORE`. Next boot triggers a fresh complete run. |
+| Apify down | That source skipped; other 4 sources run normally. Telegram digest notes the gap. |
+| Internet down at run time | Startup validator catches it (Telegram ping fails). Run logged to `errors.log`. Persistent timer retries on next boot. |
+| Claude API down | Scoring skipped; jobs stored with `relevance_score = 0.5`. Next run re-scores new jobs only. |
+| SQLite locked | 5 retries × 500ms backoff, then logs and continues. Single-writer SQLite rarely locks. |
+| Unhandled crash | Orchestrator `try/except` catches it → Telegram alert sent → failed run written to DB. |
+
+### Backup strategy
+
+```bash
+# Manual: python main.py backup
+# Copies data/il-job-scraper.db → /path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db
+# 900GB free on backup drive — daily backups cost ~1–5MB each, negligible.
+
+# Optional: add to systemd as a post-run hook
+ExecStartPost=/home/igalhub/il-job-scraper/.venv/bin/python main.py backup
+```
+
+---
+
+## 17. v2 / v3 Roadmap
+
+These are not in scope for v1. Documented here so the DB schema and architecture remain
+forward-compatible.
+
+### V2 — Outreach & CV Matching
+
+- **Outreach Agent (Sub-Agent 5):** Scrape LinkedIn contacts at target companies
+  (DevOps/QA/Jira employees). Generate personalised English connection request drafts via Claude.
+  Uses `contacts` and `outreach_drafts` tables already in the DB schema.
+- **CV Matching Agent (Sub-Agent 6):** Parse a provided CV, compare against each job description,
+  output match score + gap analysis ("You match 85% — missing: Terraform"). Re-ranks dashboard
+  by personal fit rather than generic relevance.
+- **Resume Tailor Agent:** Given a specific job URL, rewrites your CV bullet points to match the
+  job description. One-shot per application, not part of the scheduled run.
+- **Alert Agent (refactor):** Extract Telegram notifications into a dedicated agent so additional
+  channels (email, Slack, desktop) can be added without touching enrichment logic.
+- **Telegram inline buttons:** [Applied] [Skip] [Save] buttons on each job in the digest. Needs
+  a Telegram webhook or polling loop.
+- **Company auto-discovery:** Restore the Discovery Agent — scrape Startup Nation Central +
+  Glassdoor Israel weekly, fuzzy-dedup against existing list, cap at 200 companies.
+
+### V2 — Containerization
+
+When ready, the Docker setup is straightforward:
+
+```dockerfile
+# Dockerfile
+FROM python:3.11-slim
+RUN apt-get update && apt-get install -y chromium chromium-driver && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY . .
+RUN pip install uv && uv sync
+CMD ["python", "main.py", "run", "--dashboard"]
+```
+
+```yaml
+# docker-compose.yml
+services:
+  il-job-scraper:
+    build: .
+    volumes:
+      - ./data:/app/data        # SQLite persists across container restarts
+      - ./.env:/app/.env        # Keys stay local — never in image
+    restart: unless-stopped
+    environment:
+      - PYTHONUNBUFFERED=1
+```
+
+```bash
+# Replace systemd timer with:
+docker compose up -d
+# APScheduler (already in deps) handles Sun/Tue/Thu 08:00 scheduling inside the container.
+```
+
+Security model unchanged — keys remain in local `.env` via volume mount, never baked into the
+image.
+
+### V3 — Intelligence Layer
+
+- **Interview Prep Agent:** Given company + role, generates likely interview questions from the
+  job description + your background. On-demand, not scheduled.
+- **Market Trend Agent:** Weekly analysis of which roles are growing/shrinking, which companies
+  are hiring most, salary signals from job descriptions. Pure SQLite aggregation + Claude summary.
+- **Glassdoor / Jobnet scrapers:** Add as drop-in board scrapers alongside AllJobs/Drushim —
+  same pattern, minimal new code.
+- **Web UI:** FastAPI + React dashboard (reuse DevOps Study Hub stack) for browsing, filtering,
+  and marking jobs from a browser instead of the terminal.
+
+---
+
+## 18. Quick Start (after build)
+
+```bash
+# 0. Verify gh credentials (should already be set from DevOps-Study-Hub)
+gh auth status
+
+# 1. Install (repo already created and cloned by pre-flight in Section 0.3)
+cd il-job-scraper && uv sync
+
+# 2. Install Playwright browser (once)
+playwright install chromium && playwright install-deps chromium
+
+# 3. Configure
+cp .env.example .env
+# Required: APIFY_TOKEN, ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+# Optional: FIRECRAWL_API_KEY (leave blank to skip Firecrawl fallback)
+
+# 4. Init DB
+python main.py init
+
+# 5. Verify Greenhouse + Lever slugs (once at setup)
+python main.py verify-greenhouse
+python main.py verify-lever
+
+# 6. Verify LinkedIn search URLs return Israel results (open each in incognito first)
+python main.py verify-linkedin
+
+# 7. Test Telegram
+python main.py telegram --test
+
+# 8. Smoke test one company
+python main.py run --company "monday.com" --dry-run
+
+# 9. Full run
+python main.py run --dashboard
+
+# 10. First backup
+python main.py backup
+
+# 11. Deploy systemd timer (Sun/Tue/Thu 08:00)
+# systemd/il-job-scraper.service already has igalv hardcoded — copy as-is.
+# If deploying on a different machine, update igalv to your Linux username first.
+sudo cp systemd/il-job-scraper.* /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now il-job-scraper.timer
+sudo systemctl status il-job-scraper.timer
+
+# Verify next scheduled run
+systemctl list-timers il-job-scraper.timer
+```
+
+---
+
+## Appendix A: Build History (all phases complete — archived)
+
+### Phase 1 — Foundation
+
+1. Project scaffold (`uv init`, all folders, `.env.example`, `README.md`) + create
+   `.claude/settings.json` (auto-approval rules from Section 0.5) + initial `.gitignore` commit
+2. SQLite schema + migrations (`db.py`) — including v2 placeholder tables
+3. Config loaders (YAML files)
+4. Pydantic models (`JobPosting`, `RunSummary`)
+5. Logging setup (`errors.log` + structured console)
+6. Startup validator (`startup_check.py`) — env vars, Telegram, Apify, DB, Playwright
+
+### Phase 2 — MCP Wrappers & Playwright
+
+7. Firecrawl MCP wrapper (optional — gracefully skipped if no API key)
+8. Apify MCP wrapper for LinkedIn Jobs Actor
+9. Shared Playwright helper (`scrapers/playwright_scraper.py`) — browser lifecycle, semaphore(5)
+
+### Phase 3 — Scrapers
+
+10. `scrapers/utils.py` — `parse_relative_date()` with English + Hebrew support
+11. AllJobs scraper (httpx → Playwright fallback; uses `parse_relative_date`)
+12. Drushim scraper (httpx → Playwright fallback; uses `parse_relative_date`)
+
+### Phase 4 — Agents
+
+13. Careers Agent (Playwright primary → httpx → Firecrawl optional → skip; respects
+    `linkedin_only`)
+14. LinkedIn Agent (8 Israel-wide role queries, client-side company filter, retry logic)
+15. ATS Agent (runs Greenhouse + Lever scrapers concurrently)
+16. Enrichment Agent (dedup → geo → seniority → score new-only with prompt caching →
+    `rank_score` → expiry → DB write)
+17. Orchestrator (startup check, asyncio coordination, failure alert, run record with cost
+    estimate)
+
+### Phase 5 — Interface & Notifications
+
+18. Telegram notifier (instant alert + digest with cost + expired count + failure alert)
+19. Rich terminal dashboard (sorted by `rank_score`)
+20. CSV exporter + diff logic
+21. CLI (`main.py`) — all commands including stats, `--score-min`, backup, cleanup,
+    verify-greenhouse, verify-lever
+
+### Phase 6 — Deployment & Tests
+
+22. systemd service + timer (`Sun,Tue,Thu *-*-* 08:00:00`) in `systemd/`
+23. Unit tests — all 58 unit tests across `test_seniority_filter.py`, `test_geo.py`,
+    `test_enrichment.py`, `test_db.py`, `test_telegram.py`, `test_startup.py`, `test_cli.py`
+24. Integration tests — all 33 integration tests across `test_careers_agent.py`,
+    `test_linkedin_agent.py`, `test_job_boards_scrapers.py`, `test_orchestrator.py`
+25. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all
+    87 tests pass, 0 failures
+
+---
+
+*Living spec — update this document whenever the codebase changes. Last updated: v6.5.
+Repo: github.com/igalhub/il-job-scraper.*
