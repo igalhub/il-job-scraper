@@ -1304,8 +1304,7 @@ tests/
     ├── sample_lever_response.json        # exists ✓
     ├── sample_alljobs.html               # exists ✓
     ├── sample_drushim.html               # exists ✓
-    ├── sample_comeet.html                # exists (stale — Comeet removed; keep or delete)
-    ├── sample_linkedin_results.json      # ⚠ missing — needs creating
+    ├── sample_linkedin_results.json      # ⚠ missing — create when test that loads it is written
     ├── sample_careers_page.html          # ⚠ missing — needs creating
     └── sample_companies.yaml             # ⚠ missing — needs creating
 ```
