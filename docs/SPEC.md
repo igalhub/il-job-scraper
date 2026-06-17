@@ -1787,8 +1787,6 @@ All errors → `errors.log`: `timestamp · agent · company · exception message
     Claude Sonnet (tokens used × rate). Store in `runs.estimated_cost` JSON as
     `{"apify": ..., "claude": ..., "total": ...}`. Key is `"claude"` (model-agnostic — survives
     haiku/sonnet swaps).
-    > ⚠ **Code fix required:** `orchestrator.py` `_estimate_cost()` currently returns `"haiku"`
-    > key — rename to `"claude"` and update `test_run_record_includes_cost_estimate` to match.
 
 22. **Startup validation** — validate all required env vars, Telegram connectivity, Apify token,
     DB write, Playwright launch before any scraping. Fail fast on any check failure.
