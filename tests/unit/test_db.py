@@ -179,7 +179,7 @@ def test_write_run_returns_id(tmp_db: Path) -> None:
         "jobs_expired": 2,
         "errors": 1,
         "status": "success",
-        "estimated_cost": '{"apify": 0.048, "haiku": 0.002}',
+        "estimated_cost": '{"apify": 0.048, "claude": 0.002}',
         "sources_summary": '{"linkedin": 40, "alljobs": 20}',
     }
     run_id = write_run(run, tmp_db)
