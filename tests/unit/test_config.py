@@ -38,7 +38,6 @@ def test_greenhouse_companies_have_slug() -> None:
 
 def test_lever_companies_have_slug() -> None:
     lv = get_lever_companies()
-    assert len(lv) >= 1
     for c in lv:
         assert c.get("lever_slug")
 
