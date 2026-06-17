@@ -17,8 +17,8 @@ from storage.models import JobPosting
 logger = logging.getLogger(__name__)
 
 SOURCE_PRIORITY = {
-    "careers_page": 0,
-    "linkedin": 1,
+    "linkedin": 0,
+    "careers_page": 1,
     "greenhouse": 2,
     "lever": 3,
     "alljobs": 4,
@@ -183,7 +183,7 @@ def apply_seniority(job: JobPosting) -> JobPosting | None:
     return job
 
 
-# ── Step 4: Relevance scoring (Haiku) ────────────────────────────────────
+# ── Step 4: Relevance scoring (Sonnet) ───────────────────────────────────
 
 async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
     """Score only new jobs in batches of 20. Falls back to 0.5 on any API failure."""
@@ -200,7 +200,8 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
         logger.warning("[enrichment] ANTHROPIC_API_KEY not set — using default scores")
         return jobs
 
-    model = os.getenv("CLAUDE_SCORING_MODEL", "claude-haiku-4-5")
+    settings_model = load_settings().get("scoring", {}).get("model", "claude-sonnet-4-6")
+    model = os.getenv("CLAUDE_SCORING_MODEL", settings_model)
     client = anthropic.AsyncAnthropic(api_key=api_key)
     settings = load_settings()
     batch_size = settings.get("scoring", {}).get("batch_size", 20)
