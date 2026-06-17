@@ -1769,7 +1769,7 @@ All errors → `errors.log`: `timestamp · agent · company · exception message
     after first run.
 
 16. **Prompt caching** — use `cache_control: {"type": "ephemeral"}` on the scoring system
-    prompt. Do not skip this.
+    prompt (`SCORING_SYSTEM_PROMPT` in `enrichment_agent.py`). Do not skip this.
 
 17. **Scoring prompt** — use the exact prompt in Section 5.5 Step 4. Do not paraphrase or
     rewrite it.
