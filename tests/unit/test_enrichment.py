@@ -1,0 +1,247 @@
+"""
+Unit tests for the Enrichment Agent: dedup, geo, seniority, rank_score, scoring fallback.
+"""
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import AsyncMock, patch, MagicMock
+
+import pytest
+
+from agents.enrichment_agent import (
+    apply_seniority,
+    compute_rank_score,
+    deduplicate,
+    detect_seniority,
+    resolve_geo,
+    score_jobs,
+    seniority_passes,
+    write_to_db,
+)
+from storage.db import init_db, seed_companies
+from storage.models import JobPosting
+
+
+def make_job(**kwargs) -> JobPosting:
+    defaults = dict(
+        company_name="Acme",
+        title="DevOps Engineer",
+        job_url="https://acme.com/job/1",
+        source="careers_page",
+        role_category="devops_engineer",
+        region="central",
+        relevance_score=0.8,
+        posted_date="2026-06-17T08:00:00Z",
+    )
+    defaults.update(kwargs)
+    return JobPosting(**defaults)
+
+
+# ── Deduplication ─────────────────────────────────────────────────────────
+
+def test_dedup_exact_url_keeps_higher_priority_source() -> None:
+    job_careers = make_job(source="careers_page", job_url="https://acme.com/job/1")
+    job_alljobs = make_job(source="alljobs", job_url="https://acme.com/job/1")
+    result = deduplicate([job_alljobs, job_careers])
+    assert len(result) == 1
+    assert result[0].source == "careers_page"
+
+
+def test_dedup_fuzzy_title_same_company() -> None:
+    job1 = make_job(title="DevOps Eng - Senior", source="careers_page", job_url="https://acme.com/1")
+    job2 = make_job(title="Senior DevOps Engineer", source="alljobs", job_url="https://acme.com/2")
+    result = deduplicate([job1, job2])
+    assert len(result) == 1
+    assert result[0].source == "careers_page"
+
+
+def test_dedup_different_companies_kept() -> None:
+    job1 = make_job(company_name="Acme", title="DevOps Engineer", job_url="https://acme.com/1")
+    job2 = make_job(company_name="OtherCo", title="DevOps Engineer", job_url="https://other.com/1")
+    result = deduplicate([job1, job2])
+    assert len(result) == 2
+
+
+def test_dedup_source_priority_linkedin_over_alljobs() -> None:
+    job_li = make_job(source="linkedin", job_url="https://linkedin.com/job/1")
+    job_aj = make_job(source="alljobs", job_url="https://linkedin.com/job/1")
+    result = deduplicate([job_aj, job_li])
+    assert result[0].source == "linkedin"
+
+
+# ── Geo resolution ────────────────────────────────────────────────────────
+
+def test_geo_city_alias_tel_aviv_yafo() -> None:
+    job = make_job(location_raw="Tel Aviv-Yafo", city="")
+    result = resolve_geo(job)
+    assert result is not None
+    assert result.city == "Tel Aviv"
+    assert result.region == "central"
+
+
+def test_geo_region_central_herzliya() -> None:
+    job = make_job(location_raw="Herzliya", city="")
+    result = resolve_geo(job)
+    assert result is not None
+    assert result.region == "central"
+
+
+def test_geo_region_north_haifa() -> None:
+    job = make_job(location_raw="Haifa", city="", region="other")
+    result = resolve_geo(job)
+    assert result is not None
+    assert result.region == "north"
+
+
+def test_geo_remote_no_city_kept() -> None:
+    job = make_job(location_raw="Remote", city="", work_mode="Unknown",
+                   raw_description="fully remote position")
+    result = resolve_geo(job)
+    assert result is not None
+    assert result.work_mode == "Remote"
+
+
+def test_geo_non_israel_discarded() -> None:
+    job = make_job(location_raw="London, UK", city="", work_mode="In Office")
+    result = resolve_geo(job)
+    assert result is None
+
+
+def test_geo_work_mode_from_description_hybrid() -> None:
+    job = make_job(location_raw="Tel Aviv", work_mode="Unknown",
+                   raw_description="hybrid work model, 3 days in office")
+    result = resolve_geo(job)
+    assert result is not None
+    assert result.work_mode == "Hybrid"
+
+
+def test_geo_work_mode_set_already_preserved() -> None:
+    job = make_job(location_raw="Tel Aviv", work_mode="Remote")
+    result = resolve_geo(job)
+    assert result is not None
+    assert result.work_mode == "Remote"
+
+
+# ── Seniority detection ───────────────────────────────────────────────────
+
+def test_detect_seniority_junior_from_title() -> None:
+    assert detect_seniority("Junior DevOps Engineer", "") == "junior"
+
+
+def test_detect_seniority_senior_from_title() -> None:
+    assert detect_seniority("Senior DevOps Engineer", "") == "senior"
+
+
+def test_detect_seniority_mid_from_description() -> None:
+    assert detect_seniority("DevOps Engineer", "2-5 years experience required") == "mid"
+
+
+def test_detect_seniority_unknown_when_no_signals() -> None:
+    assert detect_seniority("DevOps Engineer", "") == "unknown"
+
+
+def test_detect_seniority_senior_from_years() -> None:
+    assert detect_seniority("DevOps Engineer", "7+ years of experience") == "senior"
+
+
+def test_jira_admin_senior_passes() -> None:
+    assert seniority_passes("jira_admin", "senior") is True
+
+
+def test_jira_admin_junior_discarded() -> None:
+    assert seniority_passes("jira_admin", "junior") is False
+
+
+def test_jira_admin_mid_discarded() -> None:
+    assert seniority_passes("jira_admin", "mid") is False
+
+
+def test_devops_junior_passes() -> None:
+    assert seniority_passes("devops_engineer", "junior") is True
+
+
+def test_devops_senior_discarded() -> None:
+    assert seniority_passes("devops_engineer", "senior") is False
+
+
+def test_unknown_seniority_treated_as_mid() -> None:
+    # devops_engineer allows junior+mid; unknown → mid → passes
+    assert seniority_passes("devops_engineer", "unknown") is True
+
+
+def test_cloud_support_any_seniority_passes() -> None:
+    for level in ("junior", "mid", "senior", "unknown"):
+        assert seniority_passes("cloud_support", level) is True
+
+
+def test_apply_seniority_returns_none_for_discarded() -> None:
+    job = make_job(title="Senior DevOps Engineer", role_category="devops_engineer")
+    assert apply_seniority(job) is None
+
+
+def test_apply_seniority_sets_seniority_field() -> None:
+    job = make_job(title="Junior DevOps Engineer", role_category="devops_engineer")
+    result = apply_seniority(job)
+    assert result is not None
+    assert result.seniority == "junior"
+
+
+# ── Rank score ────────────────────────────────────────────────────────────
+
+def test_rank_score_central_boost() -> None:
+    job = make_job(region="central", relevance_score=1.0,
+                   posted_date="2026-06-17T08:00:00Z")
+    score = compute_rank_score(job)
+    assert score > 1.0  # central boost > 1
+
+
+def test_rank_score_other_region_no_boost() -> None:
+    job = make_job(region="other", relevance_score=1.0,
+                   posted_date="2026-06-17T08:00:00Z")
+    score = compute_rank_score(job)
+    assert score == pytest.approx(1.0, abs=0.01)
+
+
+def test_rank_score_decays_with_age() -> None:
+    fresh = make_job(region="other", relevance_score=1.0,
+                     posted_date="2026-06-17T08:00:00Z")
+    old = make_job(region="other", relevance_score=1.0,
+                   posted_date="2026-06-07T08:00:00Z")  # 10 days ago
+    assert compute_rank_score(fresh) > compute_rank_score(old)
+
+
+def test_rank_score_floor_at_50_percent() -> None:
+    very_old = make_job(region="other", relevance_score=1.0,
+                        posted_date="2020-01-01T00:00:00Z")
+    score = compute_rank_score(very_old)
+    assert score >= 0.5
+
+
+# ── Scoring fallback ──────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_scoring_failure_assigns_default() -> None:
+    """Claude API failure → score=0.5, pipeline continues."""
+    import anthropic
+
+    jobs = [make_job(job_url=f"https://acme.com/job/{i}") for i in range(3)]
+
+    with patch.dict("os.environ", {"ANTHROPIC_API_KEY": "test-key", "CLAUDE_SCORING_MODEL": "claude-haiku-4-5"}):
+        with patch("anthropic.AsyncAnthropic") as mock_cls:
+            mock_instance = AsyncMock()
+            mock_instance.messages.create = AsyncMock(
+                side_effect=anthropic.APIConnectionError(request=MagicMock())
+            )
+            mock_cls.return_value = mock_instance
+            result = await score_jobs(jobs)
+
+    assert len(result) == 3
+    assert all(j.relevance_score == 0.5 for j in result)
+
+
+@pytest.mark.asyncio
+async def test_scoring_skipped_when_no_api_key_returns_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # Job created with default score of 0.5 — skipping scoring returns it unchanged
+    job = make_job(relevance_score=0.5)
+    result = await score_jobs([job])
+    assert result[0].relevance_score == 0.5
