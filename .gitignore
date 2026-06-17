@@ -9,3 +9,7 @@ __pycache__/
 exports/
 errors.log
 data/
+config/profile.yaml
+config/cv_templates/*.docx
+analyses/
+new_companies.log

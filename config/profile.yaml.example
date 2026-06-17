@@ -1,0 +1,22 @@
+# Copy this file to profile.yaml and fill in your details.
+# profile.yaml is gitignored — it will not be committed.
+profile:
+  name: Your Name
+  location: Israel (central)
+  years_experience: "X+"
+  languages: [English, Hebrew]   # add others as needed
+
+  strong:
+    - skill or tool 1
+    - skill or tool 2
+
+  developing:
+    - skill or tool in progress
+
+  roles_targeting:
+    - Role Title (seniority level)
+
+  notable:
+    - Project or achievement 1
+
+  employment_type: permanent preferred
