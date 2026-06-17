@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.17: Section 5.6 Analyser Agent added (Job Fit Analyser + CV Tailor). `agents/analyser_agent.py`, `config/profile.yaml.example`, `config/cv_templates/README.md` created. `python-docx>=1.1` added. `tailor` CLI command added. `.gitignore` updated. 2 new test_cli tests. Test count 202 → 204.
 - v6.11: Section 12 test count updated — 197 → 202 (added 5 specced-but-missing tests: test_jira_admin_mid_discarded, test_rank_score_central_boost, test_rank_score_recency_decay, test_run_record_includes_cost_estimate, test_run_record_includes_expired_count).
 - v6.10: Section 12 test count updated — 193 → 197 (added test_startup.py, 4 tests).
 - v6.9: Section 2.3 file tree updated — added `docs/SPEC.md` entry (was missing from external brief; already present in repo).
@@ -369,13 +370,21 @@ il-job-scraper/
 │   ├── companies.yaml             # Company list (seed + manually added)
 │   ├── roles.yaml                 # Role categories, keywords, seniority rules
 │   ├── linkedin_urls.yaml         # Verified LinkedIn search URLs per role (URL-based, not geoid)
-│   └── settings.yaml              # Schedule, Telegram, geo, limits
+│   ├── settings.yaml              # Schedule, Telegram, geo, limits
+│   ├── profile.yaml               # Candidate background profile (gitignored — local only)
+│   ├── profile.yaml.example       # Committed placeholder — copy and fill in
+│   └── cv_templates/              # gitignored — local only
+│       ├── README.md              # Committed: naming convention + setup instructions
+│       ├── devops.docx            # DevOps CV template (local, not committed)
+│       ├── nvidia.docx            # NVIDIA DevOps CV template (local, not committed)
+│       └── infosystems.docx       # InfoSystems CV template (local, not committed)
 ├── agents/
 │   ├── orchestrator.py            # Coordinates all agents via asyncio
 │   ├── careers_agent.py           # Sub-Agent 1: careers pages
 │   ├── linkedin_agent.py          # Sub-Agent 2: LinkedIn via Apify
 │   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever + AllJobs + Drushim
-│   └── enrichment_agent.py        # Sub-Agent 4: dedup, geo, seniority, score
+│   ├── enrichment_agent.py        # Sub-Agent 4: dedup, geo, seniority, score
+│   └── analyser_agent.py          # On-demand: job fit analysis + CV tailor (not scheduled)
 ├── mcp/
 │   ├── apify_client.py            # Apify MCP wrapper
 │   └── firecrawl.py               # Firecrawl MCP wrapper
@@ -463,7 +472,8 @@ thefuzz>=0.22            # Fuzzy deduplication + company exclude matching
 fake-useragent>=1.5      # Rotate User-Agent headers (careers pages)
 
 # AI
-anthropic>=0.28          # Claude API — enrichment scoring only
+anthropic>=0.28          # Claude API — enrichment scoring + CV tailoring
+python-docx>=1.1         # .docx generation for CV tailor output
 
 # Data & Storage
 sqlite-utils>=3.36
@@ -933,6 +943,63 @@ Dashboard sorts by `rank_score` descending. `relevance_score` stored in DB uncha
 - After writing, check for job expiry: set `active = 0` on jobs not seen in the last 3
   consecutive runs (tracked via `last_seen_run_id` column)
 
+### 5.6 Analyser Agent (`agents/analyser_agent.py`)
+
+On-demand — not part of the scheduled pipeline. Invoked via `python main.py tailor`.
+
+**Flow:**
+
+1. Load job from DB (`--job-id`) or fetch via Playwright (`--url`)
+2. Load `config/profile.yaml` — exit with clear message if missing
+3. Check `config/cv_templates/*.docx` — exit with clear message if empty
+4. **First Sonnet call:** template recommendation — input: job description + profile.yaml;
+   output: `{"template": "<name>", "reason": "<one sentence>"}`
+5. Print recommendation; prompt for confirmation or override:
+   `Use 'nvidia'? [Y/n/devops/infosystems] _`
+6. **Second Sonnet call:** content generation — input: job description + profile.yaml +
+   chosen template; output: structured JSON with all CV sections rewritten for this role
+7. Build `.docx` using `python-docx` with `CV_STYLE` constants (fonts, colours, column widths)
+8. Save to `analyses/job_{id}_{company}_{role}.docx`
+9. Print path to terminal
+
+**CV styling constants** (extracted from actual `.docx` files and hard-coded in the agent):
+
+```python
+CV_STYLE = {
+    "font": "Calibri",
+    "name_size_pt": 21, "role_size_pt": 13, "body_size_pt": 11,
+    "small_size_pt": 10, "sidebar_size_pt": 9,
+    "sidebar_bg": "#EBF3FB",   # light blue sidebar
+    "header_colour": "#1F4E79", "body_colour": "#1A1A1A", "subtitle_colour": "#555555",
+    # Page margins in DXA (1440 DXA = 1 inch)
+    "page_margin_top": 650, "page_margin_bottom": 650,
+    "page_margin_left": 900, "page_margin_right": 280,
+    # Template column widths in DXA
+    "templates": {
+        "infosystems": {"table": 11175, "sidebar": 3525, "content": 7650},
+        "devops":      {"table": 10200, "sidebar": 3060, "content": 7140},
+        "nvidia":      {"table": 9600,  "sidebar": 2900, "content": 6700},
+    }
+}
+```
+
+**Models:** `claude-sonnet-4-6` for both calls.
+`max_tokens=256` for template recommendation, `max_tokens=2048` for content generation.
+No prompt caching — on-demand, not batched.
+
+**Output JSON schema** (second Sonnet call):
+
+```
+role_title, summary, sidebar_sections [{heading, items}],
+work_experience [{title, company, dates, bullets}],
+additional_section (optional) {heading, bullets},
+sidebar_fixed {certifications, education, languages}
+```
+
+**Layout:** 2-column `python-docx` table. Left cell: sidebar (blue bg) — skills + fixed sections.
+Right cell: summary + experience + optional additional section.
+Candidate name injected from `profile.yaml`, not from Claude output.
+
 ---
 
 ## 6. Data Models (Pydantic)
@@ -1021,6 +1088,11 @@ python main.py set-scraper --company "Check Point" --mode linkedin_only
 
 # Notifications
 python main.py telegram --test
+
+# CV Tailoring (on-demand)
+python main.py tailor --job-id 42              # Fetch job from DB, recommend template, build .docx
+python main.py tailor --url "https://..."      # Fetch job from URL (Playwright), build .docx
+python main.py tailor --job-id 42 --base devops  # Skip template prompt, use devops.docx
 ```
 
 ---
@@ -1278,7 +1350,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. Testing Suite
 
-Current: 202 tests passing (as of v6.11). Test specs below serve as documentation and
+Current: 204 tests passing (as of v6.17). Test specs below serve as documentation and
 regression reference. All tests must pass before any change merges to main.
 
 ### Structure
@@ -1292,7 +1364,7 @@ tests/
 │   ├── test_db.py
 │   ├── test_telegram.py
 │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   └── test_cli.py                # 10 tests — mark, dashboard filter, stats, verify
+│   └── test_cli.py                # 12 tests — mark, dashboard filter, stats, verify, tailor
 ├── integration/
 │   ├── test_careers_agent.py
 │   ├── test_linkedin_agent.py
@@ -1531,7 +1603,7 @@ def test_playwright_check_passes():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_cli.py  (5 tests specced below; 10 pass in CI — 5 additional not yet documented here)
+# test_cli.py  (12 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_mark_applied_updates_db(runner):
@@ -1548,6 +1620,12 @@ def test_stats_30d_covers_correct_window(runner):
 
 def test_verify_greenhouse_output_format(runner, respx_mock):
     """CLI: python main.py verify-greenhouse → prints ✓/✗ per slug"""
+
+def test_tailor_missing_profile_exits_cleanly():
+    """No config/profile.yaml → exit code 1 with clear error message"""
+
+def test_tailor_job_id_not_found_exits_cleanly():
+    """--job-id 9999 not in DB → exit code 1"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────

@@ -281,6 +281,23 @@ def set_scraper(
     typer.echo(f"Set {company} scraper to '{mode}'")
 
 
+# ── tailor ────────────────────────────────────────────────────────────────
+
+@app.command()
+def tailor(
+    job_id: Optional[int] = typer.Option(None, "--job-id", help="Job ID from DB"),
+    url: Optional[str] = typer.Option(None, "--url", help="URL to fetch job description"),
+    base: Optional[str] = typer.Option(None, "--base", help="Override template: devops|nvidia|infosystems"),
+) -> None:
+    """Analyse a job and generate a tailored CV .docx."""
+    if job_id is None and url is None:
+        typer.echo("Provide either --job-id or --url", err=True)
+        raise typer.Exit(1)
+    from agents.analyser_agent import run as analyser_run
+    output_path = asyncio.run(analyser_run(job_id=job_id, url=url, base_template=base))
+    typer.echo(f"Tailored CV saved: {output_path}")
+
+
 # ── verify-linkedin ───────────────────────────────────────────────────────
 
 @app.command(name="verify-linkedin")
