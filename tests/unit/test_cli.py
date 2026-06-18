@@ -115,3 +115,13 @@ def test_tailor_open_flag_calls_xdg_open() -> None:
     assert result.exit_code == 0
     mock_popen.assert_called_once()
     assert mock_popen.call_args[0][0][0] == "xdg-open"
+
+
+def test_tailor_open_flag_filenotfounderror_warns() -> None:
+    """--open flag: xdg-open absent → warning printed to stderr, exit code still 0"""
+    fake_path = Path("analyses/job_42_Acme_DevOps.docx")
+    with patch("asyncio.run", return_value=fake_path), \
+         patch("subprocess.Popen", side_effect=FileNotFoundError("xdg-open not found")):
+        result = runner.invoke(app, ["tailor", "--job-id", "42", "--open"])
+    assert result.exit_code == 0
+    assert "xdg-open" in result.output.lower() or "xdg-open" in (result.stderr or "").lower()
