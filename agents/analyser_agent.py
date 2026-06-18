@@ -406,7 +406,7 @@ async def run(
 
         job_title_display = (row.get("title") or "") if row else content.get("role_title") or ""
         company_display = (row.get("company_name") or "") if row else ""
-        score_display: float | None = (row.get("relevance_score") or None) if row else None
+        score_display: float | None = row.get("relevance_score") if row else None
         await send_tailor_complete(
             job_title=job_title_display,
             company=company_display,

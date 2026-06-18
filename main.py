@@ -298,7 +298,10 @@ def tailor(
     output_path = asyncio.run(analyser_run(job_id=job_id, url=url, base_template=base))
     if open_file:
         import subprocess
-        subprocess.Popen(["xdg-open", str(output_path)])
+        try:
+            subprocess.Popen(["xdg-open", str(output_path)])
+        except FileNotFoundError:
+            typer.echo("Warning: xdg-open not found — cannot open file automatically", err=True)
     typer.echo(f"Tailored CV saved: {output_path}")
 
 

@@ -1,3 +1,4 @@
+import html
 import logging
 import os
 from pathlib import Path
@@ -128,12 +129,13 @@ async def send_tailor_complete(
     if job_id is not None:
         regen = f"python main.py tailor --job-id {job_id}"
     else:
-        regen = f'python main.py tailor --url "{url}"'
+        regen = f'python main.py tailor --url "{html.escape(url or "")}"'
     if base_template:
         regen += f" --base {base_template}"
 
     score_str = f"  |  ⭐ Job score: {job_score:.2f}" if job_score is not None else ""
     title_line = f"📌 {job_title} @ {company}" if company else f"📌 {job_title}"
+    open_path = html.escape(str(output_path.resolve()))
 
     text = (
         f"✅ <b>CV Tailor complete</b>\n\n"
@@ -141,7 +143,7 @@ async def send_tailor_complete(
         f"📄 {output_path.name}\n"
         f"🎯 Template: {template}{score_str}\n\n"
         f"▶ To regenerate:\n<code>{regen}</code>\n\n"
-        f"▶ To open:\n<code>xdg-open {output_path.resolve()}</code>"
+        f"▶ To open:\n<code>xdg-open {open_path}</code>"
     )
     return await send_message(text)
 
