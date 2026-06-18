@@ -253,3 +253,72 @@ async def test_instant_alert_html_escaping(monkeypatch: pytest.MonkeyPatch) -> N
     assert "&lt;Platform&gt;" in text
     assert "<Platform>" not in text
     assert "R&D Corp" not in text.replace("R&amp;D Corp", "")
+
+
+@pytest.mark.asyncio
+async def test_tailor_complete_url_path_regen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When job_id is None and url is provided, regen command uses --url not --job-id"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps Engineer",
+        company="Acme",
+        output_path=Path("analyses/job_url_acme_devops.docx"),
+        template="devops",
+        job_score=0.8,
+        job_id=None,
+        url="https://acme.com/jobs/123",
+        base_template=None,
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "--url" in text
+    assert "acme.com/jobs/123" in text
+    assert "--job-id" not in text
+
+
+@pytest.mark.asyncio
+async def test_tailor_complete_no_score_omits_score_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When job_score is None, score line is absent from the message"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps Engineer",
+        company="Acme",
+        output_path=Path("analyses/job_url_acme_devops.docx"),
+        template="devops",
+        job_score=None,
+        job_id=None,
+        url="https://acme.com/jobs/123",
+        base_template=None,
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "score" not in text.lower()
+    assert "⭐" not in text
+
+
+@pytest.mark.asyncio
+async def test_tailor_complete_base_template_in_regen(monkeypatch: pytest.MonkeyPatch) -> None:
+    """When base_template is set, --base flag is appended to the regenerate command"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps Engineer",
+        company="Acme",
+        output_path=Path("analyses/job_42_acme_devops.docx"),
+        template="nvidia",
+        job_score=0.75,
+        job_id=42,
+        url=None,
+        base_template="nvidia",
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "--base nvidia" in text
