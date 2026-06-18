@@ -68,11 +68,11 @@ async def send_instant_alert(job: JobPosting) -> bool:
 
     text = (
         f"🔔 <b>New job match!</b>\n\n"
-        f"📌 {job.title}\n"
-        f"🏢 {job.company_name}\n"
-        f"📍 {location_str}\n"
+        f"📌 {html.escape(job.title)}\n"
+        f"🏢 {html.escape(job.company_name)}\n"
+        f"📍 {html.escape(location_str)}\n"
         f"⭐ Score: {job.relevance_score:.2f} · Source: {job.source.replace('_', ' ').title()}\n\n"
-        f"🔗 {job.job_url}"
+        f"🔗 {html.escape(job.job_url)}"
     )
     return await send_message(text)
 
@@ -134,7 +134,7 @@ async def send_tailor_complete(
         regen += f" --base {base_template}"
 
     score_str = f"  |  ⭐ Job score: {job_score:.2f}" if job_score is not None else ""
-    title_line = f"📌 {job_title} @ {company}" if company else f"📌 {job_title}"
+    title_line = f"📌 {html.escape(job_title)} @ {html.escape(company)}" if company else f"📌 {html.escape(job_title)}"
     open_path = html.escape(str(output_path.resolve()))
 
     text = (
