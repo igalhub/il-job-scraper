@@ -1,5 +1,6 @@
 import logging
 import os
+from pathlib import Path
 
 import httpx
 
@@ -109,6 +110,39 @@ async def send_digest(summary: RunSummary) -> bool:
     if summary.errors > 0:
         text += f"\n⚠️ {summary.errors} scrape errors — check errors.log"
 
+    return await send_message(text)
+
+
+async def send_tailor_complete(
+    *,
+    job_title: str,
+    company: str,
+    output_path: Path,
+    template: str,
+    job_score: float | None = None,
+    job_id: int | None = None,
+    url: str | None = None,
+    base_template: str | None = None,
+) -> bool:
+    """Send Telegram notification when CV Tailor finishes generating a .docx."""
+    if job_id is not None:
+        regen = f"python main.py tailor --job-id {job_id}"
+    else:
+        regen = f'python main.py tailor --url "{url}"'
+    if base_template:
+        regen += f" --base {base_template}"
+
+    score_str = f"  |  ⭐ Job score: {job_score:.2f}" if job_score is not None else ""
+    title_line = f"📌 {job_title} @ {company}" if company else f"📌 {job_title}"
+
+    text = (
+        f"✅ <b>CV Tailor complete</b>\n\n"
+        f"{title_line}\n"
+        f"📄 {output_path.name}\n"
+        f"🎯 Template: {template}{score_str}\n\n"
+        f"▶ To regenerate:\n<code>{regen}</code>\n\n"
+        f"▶ To open:\n<code>xdg-open {output_path.resolve()}</code>"
+    )
     return await send_message(text)
 
 
