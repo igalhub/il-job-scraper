@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.22: QA-gate regression + coverage tests. HTML injection fixes in `send_tailor_complete` (title/company/filename/url/output_path escaped). Falsy-zero score fix. `FileNotFoundError` guard on xdg-open. 8 new tests (test_telegram.py + test_cli.py). Test count 206 → 214.
 - v6.21: Telegram completion notification + `--open` flag added to CV Tailor. `send_tailor_complete()` in `notifications/telegram.py`. Step 8 added to `analyser_agent.run()`. `--open` flag calls `xdg-open` (non-blocking). 2 new tests (test_telegram.py + test_cli.py). Test count 204 → 206.
 - v6.17: Section 5.6 Analyser Agent added (Job Fit Analyser + CV Tailor). `agents/analyser_agent.py`, `config/profile.yaml.example`, `config/cv_templates/README.md` created. `python-docx>=1.1` added. `tailor` CLI command added. `.gitignore` updated. 2 new test_cli tests. Test count 202 → 204.
 - v6.11: Section 12 test count updated — 197 → 202 (added 5 specced-but-missing tests: test_jira_admin_mid_discarded, test_rank_score_central_boost, test_rank_score_recency_decay, test_run_record_includes_cost_estimate, test_run_record_includes_expired_count).
@@ -413,7 +414,7 @@ il-job-scraper/
 │   │   ├── test_db.py
 │   │   ├── test_telegram.py
 │   │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   │   └── test_cli.py                # 13 tests
+│   │   └── test_cli.py                # 14 tests
 │   ├── integration/
 │   │   ├── test_careers_agent.py
 │   │   ├── test_linkedin_agent.py
@@ -1355,7 +1356,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. Testing Suite
 
-Current: 206 tests passing (as of v6.21). Test specs below serve as documentation and
+Current: 214 tests passing (as of v6.22). Test specs below serve as documentation and
 regression reference. All tests must pass before any change merges to main.
 
 ### Structure
@@ -1562,7 +1563,7 @@ def test_run_record_schema_complete():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_telegram.py  (9 tests)
+# test_telegram.py  (17 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_alert_threshold_069_no_alert():
@@ -1592,6 +1593,27 @@ def test_late_run_alert_format():
 def test_tailor_complete_notification_format():
     """send_tailor_complete sends message containing job title, filename, score, regenerate command"""
 
+def test_tailor_complete_html_escaping():
+    """HTML-special chars in title, company, filename are escaped — bare & would cause Telegram HTTP 400"""
+
+def test_tailor_complete_zero_score_shown():
+    """job_score=0.0 is displayed, not suppressed (falsy-zero regression)"""
+
+def test_instant_alert_html_escaping():
+    """HTML-special chars in job title and company are escaped in instant alert"""
+
+def test_tailor_complete_url_path_regen():
+    """When job_id is None and url is provided, regen command uses --url not --job-id"""
+
+def test_tailor_complete_no_score_omits_score_line():
+    """When job_score is None, score line is absent from the message"""
+
+def test_tailor_complete_url_with_ampersand_escaped():
+    """URL containing & is html-escaped in the --url regen command"""
+
+def test_tailor_complete_base_template_in_regen():
+    """When base_template is set, --base flag is appended to the regenerate command"""
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # test_startup.py  (4 tests)
@@ -1611,7 +1633,7 @@ def test_playwright_check_passes():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_cli.py  (13 tests)
+# test_cli.py  (14 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_mark_applied_updates_db(runner):
@@ -1637,6 +1659,9 @@ def test_tailor_job_id_not_found_exits_cleanly():
 
 def test_tailor_open_flag_calls_xdg_open():
     """--open flag → subprocess.Popen called with xdg-open after generation"""
+
+def test_tailor_open_flag_filenotfounderror_warns():
+    """--open flag: xdg-open absent → warning printed to stderr, exit code still 0"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
