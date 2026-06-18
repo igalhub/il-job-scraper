@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.23: External brief retired — `docs/SPEC.md` is now the single source of truth. Section 12 test stubs synced: 8 new test_telegram.py stubs (send_tailor_complete + HTML escaping) + 2 new test_cli.py stubs (--open flag). No code changes.
 - v6.22: QA-gate regression + coverage tests. HTML injection fixes in `send_tailor_complete` (title/company/filename/url/output_path escaped). Falsy-zero score fix. `FileNotFoundError` guard on xdg-open. 8 new tests (test_telegram.py + test_cli.py). Test count 206 → 214.
 - v6.21: Telegram completion notification + `--open` flag added to CV Tailor. `send_tailor_complete()` in `notifications/telegram.py`. Step 8 added to `analyser_agent.run()`. `--open` flag calls `xdg-open` (non-blocking). 2 new tests (test_telegram.py + test_cli.py). Test count 204 → 206.
 - v6.17: Section 5.6 Analyser Agent added (Job Fit Analyser + CV Tailor). `agents/analyser_agent.py`, `config/profile.yaml.example`, `config/cv_templates/README.md` created. `python-docx>=1.1` added. `tailor` CLI command added. `.gitignore` updated. 2 new test_cli tests. Test count 202 → 204.
@@ -1356,7 +1357,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. Testing Suite
 
-Current: 214 tests passing (as of v6.22). Test specs below serve as documentation and
+Current: 214 tests passing (as of v6.23). Test specs below serve as documentation and
 regression reference. All tests must pass before any change merges to main.
 
 ### Structure
@@ -2181,5 +2182,5 @@ systemctl list-timers il-job-scraper.timer
 
 ---
 
-*Living spec — update this document whenever the codebase changes. Last updated: v6.10.
+*Living spec — update this document whenever the codebase changes. Last updated: v6.23.
 Repo: github.com/igalhub/il-job-scraper.*
