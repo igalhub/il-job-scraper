@@ -14,7 +14,7 @@ DB: data/il-job-scraper.db
 
 1. `git checkout -b feature/<name>` or `fix/<name>`
 2. Make changes + write/update tests
-3. `pytest tests/ -v --tb=short` — all 206 tests must pass
+3. `pytest tests/ -v --tb=short` — all 210 tests must pass
 4. `git add -p && git commit`
 5. `git checkout main && git merge --no-ff feature/<name>`
 6. `git push origin main`
