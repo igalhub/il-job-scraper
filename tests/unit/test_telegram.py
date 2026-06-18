@@ -1,8 +1,16 @@
 import pytest
 import respx
 import httpx
+from pathlib import Path
+from unittest.mock import AsyncMock
 
-from notifications.telegram import send_instant_alert, send_digest, send_message, send_test_ping
+from notifications.telegram import (
+    send_instant_alert,
+    send_digest,
+    send_message,
+    send_tailor_complete,
+    send_test_ping,
+)
 from storage.models import JobPosting, RunSummary
 
 
@@ -146,3 +154,31 @@ async def test_digest_returns_false_when_no_credentials(monkeypatch: pytest.Monk
     monkeypatch.delenv("TELEGRAM_CHAT_ID", raising=False)
     result = await send_digest(make_summary())
     assert result is False
+
+
+# ── send_tailor_complete ──────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_tailor_complete_notification_format(monkeypatch: pytest.MonkeyPatch) -> None:
+    """send_tailor_complete sends message containing job title, filename, score, regenerate command"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps Engineer",
+        company="monday.com",
+        output_path=Path("analyses/job_42_monday_devops.docx"),
+        template="devops",
+        job_score=0.87,
+        job_id=42,
+        url=None,
+        base_template=None,
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "DevOps Engineer" in text
+    assert "monday.com" in text
+    assert "job_42_monday_devops.docx" in text
+    assert "0.87" in text
+    assert "--job-id 42" in text

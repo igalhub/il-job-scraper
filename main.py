@@ -288,6 +288,7 @@ def tailor(
     job_id: Optional[int] = typer.Option(None, "--job-id", help="Job ID from DB"),
     url: Optional[str] = typer.Option(None, "--url", help="URL to fetch job description"),
     base: Optional[str] = typer.Option(None, "--base", help="Override template: devops|nvidia|infosystems"),
+    open_file: bool = typer.Option(False, "--open", help="Open generated .docx in LibreOffice"),
 ) -> None:
     """Analyse a job and generate a tailored CV .docx."""
     if job_id is None and url is None:
@@ -295,6 +296,9 @@ def tailor(
         raise typer.Exit(1)
     from agents.analyser_agent import run as analyser_run
     output_path = asyncio.run(analyser_run(job_id=job_id, url=url, base_template=base))
+    if open_file:
+        import subprocess
+        subprocess.Popen(["xdg-open", str(output_path)])
     typer.echo(f"Tailored CV saved: {output_path}")
 
 

@@ -3,7 +3,7 @@ CLI tests — verify commands can be invoked without crashing.
 Functions are mocked at the module level to avoid DB/network dependency.
 """
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch, MagicMock, AsyncMock
 
 import pytest
 from typer.testing import CliRunner
@@ -104,3 +104,14 @@ def test_tailor_job_id_not_found_exits_cleanly() -> None:
     with patch("storage.db.get_job_by_id", return_value=None):
         result = runner.invoke(app, ["tailor", "--job-id", "9999"])
     assert result.exit_code == 1
+
+
+def test_tailor_open_flag_calls_xdg_open() -> None:
+    """--open flag → subprocess.Popen called with xdg-open after generation"""
+    fake_path = Path("analyses/job_42_Acme_DevOps.docx")
+    with patch("asyncio.run", return_value=fake_path), \
+         patch("subprocess.Popen") as mock_popen:
+        result = runner.invoke(app, ["tailor", "--job-id", "42", "--open"])
+    assert result.exit_code == 0
+    mock_popen.assert_called_once()
+    assert mock_popen.call_args[0][0][0] == "xdg-open"
