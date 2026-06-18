@@ -140,7 +140,7 @@ async def send_tailor_complete(
     text = (
         f"✅ <b>CV Tailor complete</b>\n\n"
         f"{title_line}\n"
-        f"📄 {output_path.name}\n"
+        f"📄 {html.escape(output_path.name)}\n"
         f"🎯 Template: {template}{score_str}\n\n"
         f"▶ To regenerate:\n<code>{regen}</code>\n\n"
         f"▶ To open:\n<code>xdg-open {open_path}</code>"
