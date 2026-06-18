@@ -303,6 +303,30 @@ async def test_tailor_complete_no_score_omits_score_line(monkeypatch: pytest.Mon
 
 
 @pytest.mark.asyncio
+async def test_tailor_complete_url_with_ampersand_escaped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """URL containing & is html-escaped in the --url regen command (telegram.py:132)"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps Engineer",
+        company="Acme",
+        output_path=Path("analyses/job_url_acme.docx"),
+        template="devops",
+        job_score=0.8,
+        job_id=None,
+        url="https://acme.com/jobs?role=devops&location=israel",
+        base_template=None,
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "&amp;" in text
+    assert "role=devops&amp;location=israel" in text
+    assert "role=devops&location=israel" not in text.replace("role=devops&amp;location=israel", "")
+
+
+@pytest.mark.asyncio
 async def test_tailor_complete_base_template_in_regen(monkeypatch: pytest.MonkeyPatch) -> None:
     """When base_template is set, --base flag is appended to the regenerate command"""
     mock_send = AsyncMock(return_value=True)
