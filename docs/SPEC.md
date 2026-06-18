@@ -6,6 +6,7 @@ positions matching a defined set of target roles. The system is fully built and 
 This document is the living specification.
 
 **Version history**
+- v6.21: Telegram completion notification + `--open` flag added to CV Tailor. `send_tailor_complete()` in `notifications/telegram.py`. Step 8 added to `analyser_agent.run()`. `--open` flag calls `xdg-open` (non-blocking). 2 new tests (test_telegram.py + test_cli.py). Test count 204 → 206.
 - v6.17: Section 5.6 Analyser Agent added (Job Fit Analyser + CV Tailor). `agents/analyser_agent.py`, `config/profile.yaml.example`, `config/cv_templates/README.md` created. `python-docx>=1.1` added. `tailor` CLI command added. `.gitignore` updated. 2 new test_cli tests. Test count 202 → 204.
 - v6.11: Section 12 test count updated — 197 → 202 (added 5 specced-but-missing tests: test_jira_admin_mid_discarded, test_rank_score_central_boost, test_rank_score_recency_decay, test_run_record_includes_cost_estimate, test_run_record_includes_expired_count).
 - v6.10: Section 12 test count updated — 193 → 197 (added test_startup.py, 4 tests).
@@ -412,7 +413,7 @@ il-job-scraper/
 │   │   ├── test_db.py
 │   │   ├── test_telegram.py
 │   │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   │   └── test_cli.py                # 10 tests
+│   │   └── test_cli.py                # 13 tests
 │   ├── integration/
 │   │   ├── test_careers_agent.py
 │   │   ├── test_linkedin_agent.py
@@ -961,6 +962,9 @@ On-demand — not part of the scheduled pipeline. Invoked via `python main.py ta
 7. Build `.docx` using `python-docx` with `CV_STYLE` constants (fonts, colours, column widths)
 8. Save to `analyses/job_{id}_{company}_{role}.docx`
 9. Print path to terminal
+10. Send Telegram completion notification via `send_tailor_complete()` — job title, company,
+    filename, template, score, regenerate command, open command (non-fatal: caught silently)
+11. If `--open` flag: `subprocess.Popen(["xdg-open", str(output_path)])` — opens in LibreOffice
 
 **CV styling constants** (extracted from actual `.docx` files and hard-coded in the agent):
 
@@ -1093,6 +1097,7 @@ python main.py telegram --test
 python main.py tailor --job-id 42              # Fetch job from DB, recommend template, build .docx
 python main.py tailor --url "https://..."      # Fetch job from URL (Playwright), build .docx
 python main.py tailor --job-id 42 --base devops  # Skip template prompt, use devops.docx
+python main.py tailor --job-id 42 --open          # Generate and open in LibreOffice
 ```
 
 ---
@@ -1350,7 +1355,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. Testing Suite
 
-Current: 204 tests passing (as of v6.17). Test specs below serve as documentation and
+Current: 206 tests passing (as of v6.21). Test specs below serve as documentation and
 regression reference. All tests must pass before any change merges to main.
 
 ### Structure
@@ -1364,7 +1369,7 @@ tests/
 │   ├── test_db.py
 │   ├── test_telegram.py
 │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   └── test_cli.py                # 12 tests — mark, dashboard filter, stats, verify, tailor
+│   └── test_cli.py                # 13 tests — mark, dashboard filter, stats, verify, tailor
 ├── integration/
 │   ├── test_careers_agent.py
 │   ├── test_linkedin_agent.py
@@ -1557,7 +1562,7 @@ def test_run_record_schema_complete():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_telegram.py  (8 tests)
+# test_telegram.py  (9 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_alert_threshold_069_no_alert():
@@ -1584,6 +1589,9 @@ def test_telegram_failure_is_non_fatal():
 def test_late_run_alert_format():
     """Late-run alert contains scheduled time, actual time, and delay duration"""
 
+def test_tailor_complete_notification_format():
+    """send_tailor_complete sends message containing job title, filename, score, regenerate command"""
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # test_startup.py  (4 tests)
@@ -1603,7 +1611,7 @@ def test_playwright_check_passes():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_cli.py  (12 tests)
+# test_cli.py  (13 tests)
 # ─────────────────────────────────────────────────────────────────────────────
 
 def test_mark_applied_updates_db(runner):
@@ -1626,6 +1634,9 @@ def test_tailor_missing_profile_exits_cleanly():
 
 def test_tailor_job_id_not_found_exits_cleanly():
     """--job-id 9999 not in DB → exit code 1"""
+
+def test_tailor_open_flag_calls_xdg_open():
+    """--open flag → subprocess.Popen called with xdg-open after generation"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────

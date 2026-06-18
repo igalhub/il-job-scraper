@@ -339,6 +339,7 @@ async def run(
     company_slug = "unknown"
     role_slug = "unknown"
     job_id_str = "url"
+    row: dict | None = None
 
     if job_id is not None:
         row = get_job_by_id(job_id, db_path)
@@ -398,5 +399,25 @@ async def run(
     # ── Step 7: Build .docx ───────────────────────────────────────────────
     output_path = Path("analyses") / f"job_{job_id_str}_{company_slug}_{role_slug}.docx"
     _build_docx(content, template_name, output_path)
+
+    # ── Step 8: Telegram completion notification ──────────────────────────
+    try:
+        from notifications.telegram import send_tailor_complete
+
+        job_title_display = (row.get("title") or "") if row else content.get("role_title") or ""
+        company_display = (row.get("company_name") or "") if row else ""
+        score_display: float | None = (row.get("relevance_score") or None) if row else None
+        await send_tailor_complete(
+            job_title=job_title_display,
+            company=company_display,
+            output_path=output_path,
+            template=template_name,
+            job_score=score_display,
+            job_id=job_id,
+            url=url,
+            base_template=base_template,
+        )
+    except Exception as e:
+        logger.warning("[analyser] Telegram notification failed: %s", e)
 
     return output_path
