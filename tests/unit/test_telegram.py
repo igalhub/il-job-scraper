@@ -182,3 +182,74 @@ async def test_tailor_complete_notification_format(monkeypatch: pytest.MonkeyPat
     assert "job_42_monday_devops.docx" in text
     assert "0.87" in text
     assert "--job-id 42" in text
+
+
+@pytest.mark.asyncio
+async def test_tailor_complete_html_escaping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HTML-special chars in title, company, filename are escaped — bare & would cause Telegram HTTP 400"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps & Cloud <AWS>",
+        company="AT&T",
+        output_path=Path("analyses/job_7_at&t_devops.docx"),
+        template="devops",
+        job_score=0.9,
+        job_id=7,
+        url=None,
+        base_template=None,
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "&amp;" in text
+    assert "AT&amp;T" in text
+    assert "DevOps &amp; Cloud" in text
+    assert "at&amp;t_devops.docx" in text
+    assert "AT&T" not in text.replace("AT&amp;T", "")
+    assert "<AWS>" not in text
+
+
+@pytest.mark.asyncio
+async def test_tailor_complete_zero_score_shown(monkeypatch: pytest.MonkeyPatch) -> None:
+    """job_score=0.0 is displayed, not suppressed (falsy-zero regression)"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    await send_tailor_complete(
+        job_title="DevOps Engineer",
+        company="Acme",
+        output_path=Path("analyses/job_1_acme_devops.docx"),
+        template="devops",
+        job_score=0.0,
+        job_id=1,
+        url=None,
+        base_template=None,
+    )
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "0.00" in text
+
+
+@pytest.mark.asyncio
+async def test_instant_alert_html_escaping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """HTML-special chars in job title and company are escaped in instant alert"""
+    mock_send = AsyncMock(return_value=True)
+    monkeypatch.setattr("notifications.telegram.send_message", mock_send)
+
+    job = make_job(
+        title="Staff Engineer <Platform>",
+        company_name="R&D Corp",
+        relevance_score=0.9,
+    )
+    await send_instant_alert(job)
+
+    mock_send.assert_called_once()
+    text = mock_send.call_args[0][0]
+    assert "&amp;" in text
+    assert "R&amp;D Corp" in text
+    assert "&lt;Platform&gt;" in text
+    assert "<Platform>" not in text
+    assert "R&D Corp" not in text.replace("R&amp;D Corp", "")
