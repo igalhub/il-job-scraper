@@ -13,6 +13,7 @@ from agents.enrichment_agent import (
     deduplicate,
     detect_seniority,
     resolve_geo,
+    run as enrichment_run,
     score_jobs,
     seniority_passes,
     write_to_db,
@@ -252,3 +253,57 @@ async def test_scoring_skipped_when_no_api_key_returns_unchanged(monkeypatch: py
     job = make_job(relevance_score=0.5)
     result = await score_jobs([job])
     assert result[0].relevance_score == 0.5
+
+
+# ── ILS-014: score-gating (only new jobs scored) ─────────────────────────
+
+@pytest.mark.asyncio
+async def test_run_skips_scoring_for_existing_jobs() -> None:
+    """Jobs already in DB are not passed to score_jobs(); they retain stored score."""
+    new_job = make_job(
+        job_url="https://acme.com/job/new",
+        title="DevOps Engineer",
+        company_name="Acme",
+        relevance_score=0.5,
+    )
+    existing_job = make_job(
+        job_url="https://beta.com/job/existing",
+        title="Platform Engineer",
+        company_name="BetaCo",
+        relevance_score=0.5,
+    )
+
+    with (
+        patch("agents.enrichment_agent.get_existing_relevance_scores",
+              return_value={"https://beta.com/job/existing": 0.9}),
+        patch("agents.enrichment_agent.score_jobs", new_callable=AsyncMock,
+              side_effect=lambda jobs: jobs) as mock_score,
+        patch("agents.enrichment_agent.write_to_db", return_value=True),
+        patch("agents.enrichment_agent.expire_stale_jobs", return_value=0),
+    ):
+        enriched, _ = await enrichment_run(
+            [new_job, existing_job], run_id=1, db_path=Path("/dev/null")
+        )
+
+    scored_urls = [j.job_url for j in mock_score.call_args[0][0]]
+    assert scored_urls == ["https://acme.com/job/new"]
+    existing_result = next(j for j in enriched if j.job_url == "https://beta.com/job/existing")
+    assert existing_result.relevance_score == pytest.approx(0.9)
+
+
+@pytest.mark.asyncio
+async def test_run_zero_api_calls_when_all_jobs_exist() -> None:
+    """When all jobs already exist in DB, score_jobs is called with an empty list."""
+    job = make_job(job_url="https://acme.com/job/1", relevance_score=0.5)
+
+    with (
+        patch("agents.enrichment_agent.get_existing_relevance_scores",
+              return_value={"https://acme.com/job/1": 0.8}),
+        patch("agents.enrichment_agent.score_jobs", new_callable=AsyncMock,
+              return_value=[]) as mock_score,
+        patch("agents.enrichment_agent.write_to_db", return_value=False),
+        patch("agents.enrichment_agent.expire_stale_jobs", return_value=0),
+    ):
+        await enrichment_run([job], run_id=1, db_path=Path("/dev/null"))
+
+    assert mock_score.call_args[0][0] == []

@@ -9,6 +9,7 @@ from storage.db import (
     expire_stale_jobs,
     get_company_id,
     get_connection,
+    get_existing_relevance_scores,
     increment_company_failures,
     init_db,
     reset_company_failures,
@@ -264,3 +265,40 @@ def test_cleanup_old_descriptions(tmp_db: Path) -> None:
     row = conn.execute("SELECT raw_description FROM jobs WHERE job_url='https://acme.com/old'").fetchone()
     conn.close()
     assert row["raw_description"] is None
+
+
+def test_get_existing_relevance_scores_returns_stored_scores(tmp_db: Path) -> None:
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    job = {
+        "company_id": company_id,
+        "title": "DevOps Engineer",
+        "normalized_title": "devops engineer",
+        "role_category": "devops_engineer",
+        "seniority": "mid",
+        "location_raw": "Tel Aviv",
+        "city": "Tel Aviv",
+        "region": "central",
+        "country": "Israel",
+        "work_mode": "Hybrid",
+        "geo_confirmed": True,
+        "job_url": "https://acme.com/job/scored",
+        "source": "careers_page",
+        "posted_date": "2026-06-01",
+        "last_seen_run_id": 1,
+        "relevance_score": 0.9,
+        "rank_score": 0.95,
+        "raw_description": "some description",
+    }
+    upsert_job(job, tmp_db)
+    result = get_existing_relevance_scores(["https://acme.com/job/scored"], tmp_db)
+    assert result == {"https://acme.com/job/scored": 0.9}
+
+
+def test_get_existing_relevance_scores_empty_for_unknown_urls(tmp_db: Path) -> None:
+    result = get_existing_relevance_scores(["https://nowhere.com/job/99"], tmp_db)
+    assert result == {}
+
+
+def test_get_existing_relevance_scores_empty_input(tmp_db: Path) -> None:
+    assert get_existing_relevance_scores([], tmp_db) == {}

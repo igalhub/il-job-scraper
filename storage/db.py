@@ -273,6 +273,22 @@ def get_job_by_id(job_id: int, db_path: Path = DB_PATH) -> dict | None:
         conn.close()
 
 
+def get_existing_relevance_scores(urls: list[str], db_path: Path = DB_PATH) -> dict[str, float]:
+    """Return {job_url: relevance_score} for every url already present in the DB."""
+    if not urls:
+        return {}
+    conn = get_connection(db_path)
+    try:
+        placeholders = ",".join("?" * len(urls))
+        rows = conn.execute(
+            f"SELECT job_url, relevance_score FROM jobs WHERE job_url IN ({placeholders})",
+            urls,
+        ).fetchall()
+        return {row["job_url"]: row["relevance_score"] for row in rows}
+    finally:
+        conn.close()
+
+
 def get_company_id(name: str, db_path: Path = DB_PATH) -> int | None:
     conn = get_connection(db_path)
     try:
