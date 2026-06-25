@@ -9,7 +9,13 @@ import pytest
 import respx
 import httpx
 
-from startup_check import _check_env_vars, _check_playwright, check_apify_balance, run_startup_checks
+from startup_check import (
+    _check_env_vars,
+    _check_playwright,
+    check_apify_balance,
+    run_startup_checks,
+    validate_settings,
+)
 
 
 def test_missing_apify_token_exits_with_message(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -90,3 +96,102 @@ async def test_check_apify_balance_api_unreachable() -> None:
     ok, msg = await check_apify_balance(token="test-token", min_balance_usd=1.0)
     assert ok is True
     assert "degraded" in msg.lower()
+
+
+# ── validate_settings ─────────────────────────────────────────────────────────
+
+@pytest.fixture
+def valid_settings() -> dict:
+    """Minimal valid settings dict matching the _REQUIRED schema."""
+    return {
+        "schedule": {"run_days": ["sunday", "tuesday", "thursday"], "run_time": "08:00"},
+        "telegram": {"alert_threshold": 0.7, "digest_top_n": 3},
+        "geo": {"country": "Israel", "preferred_region": "central"},
+        "scraping": {
+            "max_concurrent_companies": 5,
+            "max_playwright_pages": 5,
+            "max_linkedin_results_per_query": 50,
+            "request_delay_min": 2.0,
+            "request_delay_max": 3.0,
+            "max_companies_total": 200,
+        },
+        "scoring": {
+            "model": "claude-sonnet-4-6",
+            "max_tokens": 1024,
+            "batch_size": 20,
+            "default_score": 0.5,
+        },
+        "ranking": {
+            "recency_daily_decay": 0.02,
+            "recency_floor": 0.5,
+            "central_region_boost": 1.1,
+        },
+        "expiry": {"missed_runs_threshold": 3},
+        "cleanup": {"default_age_days": 60, "eligible_statuses": ["rejected", "expired"]},
+        "apify": {"cost_per_run": 0.006, "min_balance_usd": 1.0},
+        "notifications": {"channels": ["telegram"]},
+        "db": {"path": "data/il-job-scraper.db", "retry_attempts": 5, "retry_delay_ms": 500},
+    }
+
+
+def test_valid_config_passes_silently(valid_settings: dict) -> None:
+    """A fully valid config produces no errors and no warnings."""
+    errors, warnings = validate_settings(valid_settings)
+    assert errors == []
+    assert warnings == []
+
+
+def test_missing_required_section_returns_error(valid_settings: dict) -> None:
+    """Removing an entire required section → error naming that section."""
+    del valid_settings["scoring"]
+    errors, warnings = validate_settings(valid_settings)
+    assert any("scoring" in e for e in errors)
+    assert warnings == []
+
+
+def test_missing_required_nested_key_returns_error(valid_settings: dict) -> None:
+    """Removing a required key within a section → error naming the dotted path."""
+    del valid_settings["scoring"]["model"]
+    errors, warnings = validate_settings(valid_settings)
+    assert any("scoring.model" in e for e in errors)
+
+
+def test_wrong_type_returns_error(valid_settings: dict) -> None:
+    """Setting an int field to a string → error naming the key and actual type."""
+    valid_settings["scoring"]["max_tokens"] = "lots"
+    errors, warnings = validate_settings(valid_settings)
+    assert any("scoring.max_tokens" in e for e in errors)
+    assert any("str" in e for e in errors)
+
+
+def test_unknown_nested_key_returns_warning_only(valid_settings: dict) -> None:
+    """An extra key inside a known section → warning only, no errors."""
+    valid_settings["scoring"]["temperature"] = 0.5
+    errors, warnings = validate_settings(valid_settings)
+    assert errors == []
+    assert any("scoring.temperature" in w for w in warnings)
+
+
+def test_unknown_top_level_section_returns_warning_only(valid_settings: dict) -> None:
+    """An entirely new section → warning only, no errors."""
+    valid_settings["email"] = {"to": "test@example.com"}
+    errors, warnings = validate_settings(valid_settings)
+    assert errors == []
+    assert any("email" in w for w in warnings)
+
+
+@pytest.mark.asyncio
+async def test_invalid_config_aborts_before_api_calls(valid_settings: dict) -> None:
+    """Config validation failure → run_startup_checks returns False without touching DB or network."""
+    del valid_settings["scoring"]
+    with (
+        patch("dotenv.load_dotenv"),
+        patch("config.loader.load_settings", return_value=valid_settings),
+        patch("startup_check.init_db") as mock_init_db,
+        patch("startup_check.verify_db_write") as mock_verify,
+    ):
+        result = await run_startup_checks(skip_playwright=True)
+
+    assert result is False
+    mock_init_db.assert_not_called()
+    mock_verify.assert_not_called()

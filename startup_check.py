@@ -9,6 +9,88 @@ from storage.db import init_db, verify_db_write
 
 logger = logging.getLogger(__name__)
 
+# ── Config schema ─────────────────────────────────────────────────────────────
+
+_FLOAT = (float, int)  # YAML parses "1" as int; accept both where float is expected
+
+_REQUIRED: dict[str, dict[str, type | tuple]] = {
+    "schedule": {"run_days": list, "run_time": str},
+    "telegram": {"alert_threshold": _FLOAT, "digest_top_n": int},
+    "geo": {"country": str, "preferred_region": str},
+    "scraping": {
+        "max_concurrent_companies": int,
+        "max_playwright_pages": int,
+        "max_linkedin_results_per_query": int,
+        "request_delay_min": _FLOAT,
+        "request_delay_max": _FLOAT,
+        "max_companies_total": int,
+    },
+    "scoring": {"model": str, "max_tokens": int, "batch_size": int, "default_score": _FLOAT},
+    "ranking": {
+        "recency_daily_decay": _FLOAT,
+        "recency_floor": _FLOAT,
+        "central_region_boost": _FLOAT,
+    },
+    "expiry": {"missed_runs_threshold": int},
+    "cleanup": {"default_age_days": int, "eligible_statuses": list},
+    "apify": {"cost_per_run": _FLOAT, "min_balance_usd": _FLOAT},
+    "notifications": {"channels": list},
+    "db": {"path": str, "retry_attempts": int, "retry_delay_ms": int},
+}
+
+
+def validate_settings(settings: dict) -> tuple[list[str], list[str]]:
+    """Validate settings dict against _REQUIRED schema.
+
+    Returns (errors, warnings).
+    - errors: missing sections/keys or wrong types → caller should abort
+    - warnings: unknown sections or keys → log and continue (forward compatibility)
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    for section in settings:
+        if section not in _REQUIRED:
+            warnings.append(f"Unknown config section '{section}' — ignoring")
+
+    for section, fields in _REQUIRED.items():
+        if section not in settings:
+            errors.append(f"Missing required config section '{section}'")
+            continue
+
+        section_data = settings[section]
+        if not isinstance(section_data, dict):
+            errors.append(
+                f"Config section '{section}' must be a mapping, "
+                f"got {type(section_data).__name__}"
+            )
+            continue
+
+        for key in section_data:
+            if key not in fields:
+                warnings.append(f"Unknown config key '{section}.{key}' — ignoring")
+
+        for key, expected in fields.items():
+            if key not in section_data:
+                errors.append(f"Missing required config key '{section}.{key}'")
+                continue
+            value = section_data[key]
+            if not isinstance(value, expected):
+                type_name = (
+                    expected.__name__
+                    if isinstance(expected, type)
+                    else "/".join(t.__name__ for t in expected)
+                )
+                errors.append(
+                    f"Config key '{section}.{key}' must be {type_name}, "
+                    f"got {type(value).__name__} ({value!r})"
+                )
+
+    return errors, warnings
+
+
+# ── Env vars ──────────────────────────────────────────────────────────────────
+
 REQUIRED_ENV_VARS = [
     "APIFY_TOKEN",
     "ANTHROPIC_API_KEY",
@@ -115,6 +197,16 @@ async def run_startup_checks(skip_playwright: bool = False) -> bool:
     """Run all startup checks. Returns True if all pass, False otherwise."""
     from dotenv import load_dotenv
     load_dotenv()
+
+    from config.loader import load_settings
+    config_errors, config_warnings = validate_settings(load_settings())
+    for w in config_warnings:
+        logger.warning("[startup] Config: %s", w)
+    if config_errors:
+        for e in config_errors:
+            logger.error("[startup] Config: %s", e)
+        logger.error("[startup] Config validation failed — fix settings.yaml and retry")
+        return False
 
     init_db()
 
