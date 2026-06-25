@@ -1,7 +1,7 @@
 """
 Unit tests for the Enrichment Agent: dedup, geo, seniority, rank_score, scoring fallback.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch, MagicMock
 
@@ -30,7 +30,7 @@ def make_job(**kwargs) -> JobPosting:
         role_category="devops_engineer",
         region="central",
         relevance_score=0.8,
-        posted_date="2026-06-17T08:00:00Z",
+        posted_date=(datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
     )
     defaults.update(kwargs)
     return JobPosting(**defaults)
@@ -196,14 +196,14 @@ def test_apply_seniority_sets_seniority_field() -> None:
 
 def test_rank_score_central_boost() -> None:
     job = make_job(region="central", relevance_score=1.0,
-                   posted_date="2026-06-17T08:00:00Z")
+                   posted_date=(datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     score = compute_rank_score(job)
     assert score > 1.0  # central boost > 1
 
 
 def test_rank_score_other_region_no_boost() -> None:
     job = make_job(region="other", relevance_score=1.0,
-                   posted_date="2026-06-17T08:00:00Z")
+                   posted_date=(datetime.now(timezone.utc) - timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     score = compute_rank_score(job)
     assert score == pytest.approx(1.0, abs=0.01)
 
