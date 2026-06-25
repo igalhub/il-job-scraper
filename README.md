@@ -1,5 +1,7 @@
 # IL Job Scraper
 
+[![CI](https://github.com/igalhub/il-job-scraper/actions/workflows/ci.yml/badge.svg)](https://github.com/igalhub/il-job-scraper/actions/workflows/ci.yml)
+
 Automated pipeline for discovering Israeli Hi-Tech job openings. Scrapes LinkedIn (via Apify), company careers pages, Greenhouse, and Lever three times a week, scores each posting against a personal profile using Claude, and delivers a ranked digest via Telegram.
 
 ## Prerequisites
