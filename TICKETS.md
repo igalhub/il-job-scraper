@@ -267,25 +267,24 @@ on repeat runs (ILS-002) does not happen.
 
 ### ILS-015 — README
 
-**Status:** OPEN
-**Priority:** HIGH
+**Status:** DONE
 
 **Problem:** The project has no README. A public-facing entry point is needed
 before the repo goes public.
 
 **Acceptance criteria:**
-- [ ] What the project is and what it does (one short paragraph)
-- [ ] Prerequisites (Python version, uv, Playwright, Apify account, Anthropic
+- [x] What the project is and what it does (one short paragraph)
+- [x] Prerequisites (Python version, uv, Playwright, Apify account, Anthropic
       API key, Telegram bot)
-- [ ] Setup: clone, create venv with uv, install deps, copy .env.example → .env,
+- [x] Setup: clone, create venv with uv, install deps, copy .env.example → .env,
       fill keys, copy config/profile.yaml.example → config/profile.yaml
-- [ ] How to run: manual (`python main.py run --dry-run`), scheduled (systemd
+- [x] How to run: manual (`python main.py run --dry-run`), scheduled (systemd
       user unit install steps)
-- [ ] Config reference: key sections of settings.yaml (scoring, ranking,
+- [x] Config reference: key sections of settings.yaml (scoring, ranking,
       expiry, apify) explained in a table
-- [ ] Agent summary: one line each for linkedin_agent, careers_agent,
+- [x] Agent summary: one line each for linkedin_agent, careers_agent,
       job_boards_agent (Greenhouse + Lever), enrichment_agent, analyser_agent
-- [ ] Honest scope note: what's tested (unit + integration), what's not
+- [x] Honest scope note: what's tested (unit + integration), what's not
       (AllJobs/Drushim selectors, live Apify runs)
 
 ---
@@ -363,7 +362,7 @@ covered by .gitignore.
 | ILS-012 | Dashboard improvements | OPEN |
 | ILS-013 | Config validation on startup | OPEN |
 | ILS-014 | Score only new jobs | OPEN |
-| ILS-015 | README | OPEN |
+| ILS-015 | README | DONE |
 | ILS-016 | LICENSE | DONE |
 | ILS-017 | Pre-publish security audit (user-only) | OPEN |
 | ILS-018 | .gitignore review | DONE |
