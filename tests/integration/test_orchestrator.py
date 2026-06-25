@@ -1,6 +1,6 @@
 """
 Integration tests for the Orchestrator.
-All agents, DB, and Telegram are mocked — no live scraping or API calls.
+All agents, DB, Telegram, and notification router are mocked — no live API calls.
 """
 import json
 from datetime import datetime, timedelta, timezone
@@ -51,6 +51,7 @@ async def test_run_record_written_on_success(tmp_db: Path) -> None:
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run", return_value=1) as mock_write:
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -72,6 +73,7 @@ async def test_failure_sends_telegram_alert(tmp_db: Path) -> None:
          patch("agents.orchestrator._send_failure_alert", side_effect=fake_alert), \
          patch("agents.orchestrator.write_run", return_value=1), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock):
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -91,6 +93,7 @@ async def test_dry_run_skips_enrichment_and_db_write(tmp_db: Path) -> None:
          patch("agents.enrichment_agent.run", new_callable=AsyncMock) as mock_enrich, \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run") as mock_write_run:
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db, dry_run=True)
@@ -116,6 +119,7 @@ async def test_single_company_filter(tmp_db: Path) -> None:
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run", return_value=1):
         from agents.orchestrator import run as orch_run
         await orch_run(db_path=tmp_db, single_company="monday.com")
@@ -142,6 +146,7 @@ async def test_success_sends_digest(tmp_db: Path) -> None:
          patch("notifications.telegram.send_digest", side_effect=capture_digest), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run", return_value=1):
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -169,6 +174,7 @@ async def test_run_record_includes_cost_estimate(tmp_db: Path) -> None:
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run", side_effect=capture_write):
         from agents.orchestrator import run as orch_run
         await orch_run(db_path=tmp_db)
@@ -197,6 +203,7 @@ async def test_run_record_includes_expired_count(tmp_db: Path) -> None:
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run", side_effect=capture_write):
         from agents.orchestrator import run as orch_run
         await orch_run(db_path=tmp_db)
@@ -222,6 +229,7 @@ async def test_failure_does_not_send_digest(tmp_db: Path) -> None:
          patch("notifications.telegram.send_digest", side_effect=capture_digest), \
          patch("agents.orchestrator.write_run", return_value=1), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock):
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -337,6 +345,7 @@ async def test_degraded_balance_api_run_continues(tmp_db: Path) -> None:
          patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=[]) as mock_careers, \
          patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("agents.orchestrator.write_run", return_value=1):
         from agents.orchestrator import run as orch_run
