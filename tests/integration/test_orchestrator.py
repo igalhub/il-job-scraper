@@ -47,8 +47,8 @@ async def test_run_record_written_on_success(tmp_db: Path) -> None:
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.enrichment_agent.run", new_callable=AsyncMock,
                return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
-         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
-         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("notifications.router.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("notifications.router.send_alert", new_callable=AsyncMock), \
@@ -116,7 +116,7 @@ async def test_single_company_filter(tmp_db: Path) -> None:
          patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.enrichment_agent.run", new_callable=AsyncMock, return_value=([], 0)), \
-         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("notifications.router.send_alert", new_callable=AsyncMock), \
@@ -142,8 +142,8 @@ async def test_success_sends_digest(tmp_db: Path) -> None:
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.enrichment_agent.run", new_callable=AsyncMock,
                return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
-         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
-         patch("notifications.telegram.send_digest", side_effect=capture_digest), \
+         patch("notifications.router.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", side_effect=capture_digest), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("notifications.router.send_alert", new_callable=AsyncMock), \
@@ -170,8 +170,8 @@ async def test_run_record_includes_cost_estimate(tmp_db: Path) -> None:
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.enrichment_agent.run", new_callable=AsyncMock,
                return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
-         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
-         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("notifications.router.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("notifications.router.send_alert", new_callable=AsyncMock), \
@@ -199,8 +199,8 @@ async def test_run_record_includes_expired_count(tmp_db: Path) -> None:
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.enrichment_agent.run", new_callable=AsyncMock,
                return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
-         patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
-         patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
+         patch("notifications.router.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("notifications.router.send_alert", new_callable=AsyncMock), \
@@ -226,7 +226,7 @@ async def test_failure_does_not_send_digest(tmp_db: Path) -> None:
     with patch("agents.careers_agent.run", new_callable=AsyncMock,
                side_effect=RuntimeError("boom")), \
          patch("agents.orchestrator._send_failure_alert", new_callable=AsyncMock), \
-         patch("notifications.telegram.send_digest", side_effect=capture_digest), \
+         patch("notifications.router.send_digest", side_effect=capture_digest), \
          patch("agents.orchestrator.write_run", return_value=1), \
          patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("notifications.router.send_alert", new_callable=AsyncMock), \
