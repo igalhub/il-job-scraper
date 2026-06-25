@@ -24,34 +24,50 @@ Telegram digest notification on run completion.
 **Status:** DONE
 
 Batch scoring of new jobs via Claude API (claude-sonnet-4-6). Prompt
-caching on system prompt. Only new jobs scored (reduces cost ~80% after
-first run). Score threshold filtering before digest. Config-driven
-(model, max_tokens, batch_size in config/settings.yaml).
+caching on system prompt. Score threshold filtering before digest.
+Config-driven (model, max_tokens, batch_size in config/settings.yaml).
+
+**Known gap:** "Only new jobs scored" is NOT implemented — `enrichment_agent.run()`
+scores all jobs that pass seniority filter. The `new_jobs` variable is computed
+but unused; `score_jobs()` receives the full `seniority_jobs` list. The ~80%
+cost reduction does not happen on repeat runs. See ILS-014.
 
 ### ILS-003 — CV Tailor (Analyser Agent)
 
 **Status:** DONE
 
 On-demand job fit analysis and CV tailoring. Generates tailored DOCX
-resumes from three base templates (devops.docx, nvidia.docx,
-infosystems.docx). Telegram completion notification with --open flag.
+resumes. DOCX is built from scratch using `Document()` (python-docx blank
+document). Three template names (devops, nvidia, infosystems) select column
+width dimensions only — no .docx file content is loaded. Files in
+`config/cv_templates/*.docx` are required as presence sentinels (startup
+exits if absent) but their content is never read. Telegram completion
+notification with --open flag.
 
 ### ILS-004 — Enrichment Agent
 
 **Status:** DONE
 
-Post-scrape enrichment pipeline. Adds missing fields, normalises
-company names, resolves seniority, applies geo scoring
-(central region boost from config/settings.yaml).
+Post-scrape enrichment pipeline. Adds missing fields, resolves seniority,
+applies geo scoring (central region boost from config/settings.yaml).
+Links jobs to seeded companies via exact `company_name` match
+(`get_company_id`); no active normalisation transform is applied to raw
+incoming company name strings.
 
-### ILS-005 — Job boards agent (AllJobs + Drushim)
+### ILS-005 — Job boards agent (Greenhouse + Lever)
 
 **Status:** DONE
 
-Dedicated agent for Israeli job boards. Scrapes AllJobs and Drushim
-with role keyword matching, deduplication against LinkedIn/careers
-results, and source priority (linkedin > careers_page > greenhouse >
-lever > alljobs > drushim).
+Dedicated agent running Greenhouse and Lever scrapers concurrently.
+Greenhouse companies sourced from `config/companies.yaml`
+(`greenhouse_slug`); Lever companies from `lever_slug`. One source
+failing never stops the other. Source priority enforced in enrichment:
+linkedin > careers_page > greenhouse > lever > alljobs > drushim.
+
+**Note:** AllJobs and Drushim scrapers exist (`scrapers/alljobs.py`,
+`scrapers/drushim.py`) and helper functions `_run_alljobs`/`_run_drushim`
+are defined in `job_boards_agent.py`, but are NOT called from `run()` —
+deferred pending selector verification.
 
 ### ILS-006 — Systemd fix: paths and User= removal
 
@@ -229,6 +245,26 @@ startup error.
 
 ---
 
+### ILS-014 — Score only new jobs
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** `enrichment_agent.run()` scores all jobs that pass the
+seniority filter on every run, including jobs already in the DB. The
+`new_jobs` variable (line 347) is computed but unused; `score_jobs()`
+receives the full `seniority_jobs` list. The promised ~80% cost reduction
+on repeat runs (ILS-002) does not happen.
+
+**Acceptance criteria:**
+- [ ] Before calling `score_jobs()`, query the DB for each job's `job_url`
+- [ ] Pass only jobs with no existing DB row to `score_jobs()`
+- [ ] Jobs already in DB skip scoring and retain their stored `relevance_score`
+- [ ] Cost reduction is observable: second run on same data makes 0 API calls
+- [ ] Existing 214 tests still pass; new tests cover the skip-scoring path
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -237,7 +273,7 @@ startup error.
 | ILS-002 | Claude-based relevance scoring | DONE |
 | ILS-003 | CV Tailor (Analyser Agent) | DONE |
 | ILS-004 | Enrichment Agent | DONE |
-| ILS-005 | Job boards agent (AllJobs + Drushim) | DONE |
+| ILS-005 | Job boards agent (Greenhouse + Lever) | DONE |
 | ILS-006 | Systemd fix: paths and User= removal | DONE |
 | ILS-007 | Test suite (214 tests) | DONE |
 | ILS-008 | Apify partial-failure notification | OPEN |
@@ -246,3 +282,4 @@ startup error.
 | ILS-011 | Missed-run detection | OPEN |
 | ILS-012 | Dashboard improvements | OPEN |
 | ILS-013 | Config validation on startup | OPEN |
+| ILS-014 | Score only new jobs | OPEN |
