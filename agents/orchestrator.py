@@ -58,7 +58,7 @@ async def run(
     """
     from agents import careers_agent, job_boards_agent, linkedin_agent
     from agents import enrichment_agent
-    from notifications.telegram import send_digest, send_instant_alert
+    from notifications.router import send_digest, send_instant_alert
 
     started_at = datetime.now(timezone.utc).isoformat()
     run_status = "success"

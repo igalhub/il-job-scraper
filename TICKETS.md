@@ -131,7 +131,7 @@ non-empty. Don't send per-keyword alerts.
 
 ### ILS-009 — Notification channel abstraction
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** MEDIUM
 
 **Problem:** All notifications go through `notifications/telegram.py`
@@ -373,7 +373,7 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-006 | Systemd fix: paths and User= removal | DONE |
 | ILS-007 | Test suite (214 tests) | DONE |
 | ILS-008 | Apify partial-failure notification | DONE |
-| ILS-009 | Notification channel abstraction | OPEN |
+| ILS-009 | Notification channel abstraction | DONE |
 | ILS-010 | Startup check: Apify credit balance warning | OPEN |
 | ILS-011 | Missed-run detection | OPEN |
 | ILS-012 | Dashboard improvements | OPEN |

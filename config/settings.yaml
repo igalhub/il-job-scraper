@@ -39,6 +39,9 @@ cleanup:
 apify:
   cost_per_run: 0.006
 
+notifications:
+  channels: [telegram]
+
 db:
   path: data/il-job-scraper.db
   retry_attempts: 5

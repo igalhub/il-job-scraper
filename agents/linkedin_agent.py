@@ -12,7 +12,7 @@ from thefuzz import fuzz
 from config.loader import get_linkedin_urls, load_companies, load_settings
 from logging_config import log_scrape_error
 from mcp.apify_client import ApifyError, run_linkedin_jobs_by_url
-from notifications.telegram import send_message
+from notifications.router import send_alert
 from storage.models import JobPosting
 
 logger = logging.getLogger(__name__)
@@ -87,7 +87,7 @@ async def _send_partial_failure_alert(
         f"{failed_lines}\n\n"
         f"{succeeded} of {total} succeeded."
     )
-    await send_message(text)
+    await send_alert(text)
 
 
 async def run(timeout: int = 300) -> list[JobPosting]:
