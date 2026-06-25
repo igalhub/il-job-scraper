@@ -27,10 +27,9 @@ Batch scoring of new jobs via Claude API (claude-sonnet-4-6). Prompt
 caching on system prompt. Score threshold filtering before digest.
 Config-driven (model, max_tokens, batch_size in config/settings.yaml).
 
-**Known gap:** "Only new jobs scored" is NOT implemented — `enrichment_agent.run()`
-scores all jobs that pass seniority filter. The `new_jobs` variable is computed
-but unused; `score_jobs()` receives the full `seniority_jobs` list. The ~80%
-cost reduction does not happen on repeat runs. See ILS-014.
+**Fixed (ILS-014):** Only new jobs are scored. `get_existing_relevance_scores()`
+filters out DB-existing jobs before `score_jobs()` is called; existing scores are
+retained as-is. The ~80% cost reduction on repeat runs is active.
 
 ### ILS-003 — CV Tailor (Analyser Agent)
 
@@ -247,7 +246,7 @@ startup error.
 
 ### ILS-014 — Score only new jobs
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** HIGH
 
 **Problem:** `enrichment_agent.run()` scores all jobs that pass the
@@ -378,7 +377,7 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-011 | Missed-run detection | DONE |
 | ILS-012 | Dashboard improvements | DONE |
 | ILS-013 | Config validation on startup | DONE |
-| ILS-014 | Score only new jobs | OPEN |
+| ILS-014 | Score only new jobs | DONE |
 | ILS-015 | README | DONE |
 | ILS-016 | LICENSE | DONE |
 | ILS-017 | Pre-publish security audit (user-only) | DONE |
