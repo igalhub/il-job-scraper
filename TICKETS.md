@@ -344,6 +344,23 @@ covered by .gitignore.
 
 ---
 
+### ILS-019 — CI pipeline
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** There is no automated CI. Every merge to main is unverified by an
+independent runner — the only safety net is a local `pytest` run before commit.
+
+**Acceptance criteria:**
+- [ ] GitHub Actions workflow at `.github/workflows/ci.yml`
+- [ ] Triggers on push and pull request to `main`
+- [ ] Runs `pytest tests/ -v --tb=short` — all 219 tests must pass
+- [ ] No credentials in the workflow file (all tests are offline)
+- [ ] CI badge added to `README.md`
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -366,3 +383,4 @@ covered by .gitignore.
 | ILS-016 | LICENSE | DONE |
 | ILS-017 | Pre-publish security audit (user-only) | OPEN |
 | ILS-018 | .gitignore review | DONE |
+| ILS-019 | CI pipeline | OPEN |
