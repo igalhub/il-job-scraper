@@ -1,4 +1,5 @@
 import csv
+import json
 import logging
 from datetime import datetime, timezone
 from pathlib import Path
@@ -123,6 +124,55 @@ def get_status_counts(db_path: Path = DB_PATH) -> dict[str, int]:
             WHERE active = 1 GROUP BY status
         """).fetchall()
         return {r["status"]: r["cnt"] for r in rows}
+    finally:
+        conn.close()
+
+
+def get_last_run_sources(db_path: Path = DB_PATH) -> dict[str, int]:
+    """Return {source: count} from the most recent successful run's sources_summary."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT sources_summary FROM runs WHERE status = 'success' "
+            "AND sources_summary IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if not row:
+            return {}
+        return json.loads(row["sources_summary"])
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    finally:
+        conn.close()
+
+
+def get_last_run_cost(db_path: Path = DB_PATH) -> dict:
+    """Return estimated cost dict from the most recent successful run."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT estimated_cost FROM runs WHERE status = 'success' "
+            "AND estimated_cost IS NOT NULL ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        if not row:
+            return {}
+        return json.loads(row["estimated_cost"])
+    except (json.JSONDecodeError, TypeError):
+        return {}
+    finally:
+        conn.close()
+
+
+def get_recent_runs(limit: int = 5, db_path: Path = DB_PATH) -> list[dict]:
+    """Return the last N completed runs, newest first."""
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT started_at, jobs_found, jobs_new, errors, status FROM runs "
+            "WHERE status NOT IN ('running', 'startup_check') "
+            "ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+        return [dict(r) for r in rows]
     finally:
         conn.close()
 

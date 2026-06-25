@@ -8,7 +8,14 @@ from rich.table import Table
 from rich.text import Text
 
 from storage.db import DB_PATH
-from storage.exporter import get_jobs_for_dashboard, get_run_stats, get_status_counts
+from storage.exporter import (
+    get_jobs_for_dashboard,
+    get_last_run_cost,
+    get_last_run_sources,
+    get_recent_runs,
+    get_run_stats,
+    get_status_counts,
+)
 
 console = Console()
 
@@ -80,6 +87,66 @@ def show(
         f"Rejected: {status_counts.get('rejected', 0)}"
     )
     console.print(Panel(stats_text, border_style="dim"))
+
+    # ── Last run: sources + cost ─────────────────────────────────────────
+    sources = get_last_run_sources(db_path)
+    if sources:
+        src_parts = [
+            f"{src.replace('_', ' ')}: {cnt}"
+            for src, cnt in sorted(sources.items(), key=lambda x: -x[1])
+            if cnt > 0
+        ]
+        sources_line = "  |  ".join(src_parts)
+    else:
+        sources_line = "[dim]no data[/]"
+
+    cost = get_last_run_cost(db_path)
+    if cost:
+        cost_line = (
+            f"Apify: ${cost.get('apify', 0):.3f}  |  "
+            f"Claude: ${cost.get('claude', 0):.3f}  |  "
+            f"Total: ${cost.get('total', 0):.3f}"
+        )
+    else:
+        cost_line = "[dim]no data[/]"
+
+    console.print(
+        Panel(
+            f"[bold]Sources:[/]  {sources_line}\n[bold]Cost:[/]     {cost_line}",
+            title="[bold]Last run[/]",
+            border_style="dim",
+        )
+    )
+
+    # ── Run trend ────────────────────────────────────────────────────────
+    recent_runs = get_recent_runs(db_path=db_path)
+    trend_table = Table(show_header=True, header_style="bold", border_style="dim", box=None, expand=True)
+    trend_table.add_column("Date", style="dim", min_width=17)
+    trend_table.add_column("Found", justify="right", width=6)
+    trend_table.add_column("New", justify="right", width=6)
+    trend_table.add_column("Errors", justify="right", width=7)
+    trend_table.add_column("Status", width=10)
+
+    if recent_runs:
+        for r in recent_runs:
+            try:
+                date_str = datetime.fromisoformat(r["started_at"]).strftime("%Y-%m-%d %H:%M")
+            except (ValueError, TypeError):
+                date_str = (r.get("started_at") or "")[:16]
+            status = r.get("status", "")
+            status_text = Text("✓ success" if status == "success" else "✗ failed",
+                               style="green" if status == "success" else "red")
+            trend_table.add_row(
+                date_str,
+                str(r.get("jobs_found") or 0),
+                str(r.get("jobs_new") or 0),
+                str(r.get("errors") or 0),
+                status_text,
+            )
+    else:
+        trend_table.add_row("[dim]no runs yet[/]", "", "", "", "")
+
+    console.print(Panel(trend_table, title="[bold]Run trend (last 5)[/]", border_style="dim"))
 
     # ── Job table ────────────────────────────────────────────────────────
     table = Table(show_header=True, header_style="bold magenta", border_style="dim", expand=True)
