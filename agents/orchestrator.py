@@ -11,7 +11,7 @@ from pathlib import Path
 from config.loader import get_active_companies, load_companies, load_settings
 from logging_config import log_scrape_error
 from scrapers.playwright_scraper import close_browser
-from storage.db import DB_PATH, init_db, seed_companies, write_run
+from storage.db import DB_PATH, get_last_successful_run, init_db, seed_companies, write_run
 from storage.models import JobPosting, RunSummary
 
 logger = logging.getLogger(__name__)
@@ -36,6 +36,30 @@ async def _send_failure_alert(message: str) -> None:
             )
     except Exception as e:
         logger.error("[orchestrator] Failed to send Telegram failure alert: %s", e)
+
+
+def _check_missed_runs(db_path: Path, settings: dict) -> tuple[int, str | None]:
+    """
+    Return (missed_count, last_run_at) if scheduled runs were missed, else (0, None).
+    First run (no previous record) always returns (0, None).
+    """
+    last_run_at = get_last_successful_run(db_path)
+    if last_run_at is None:
+        return 0, None
+
+    run_days = settings.get("schedule", {}).get("run_days", ["sunday", "tuesday", "thursday"])
+    expected_interval_seconds = (7 * 24 * 3600) / max(len(run_days), 1)
+    threshold = settings.get("expiry", {}).get("missed_runs_threshold", 3)
+
+    last_dt = datetime.fromisoformat(last_run_at)
+    if last_dt.tzinfo is None:
+        last_dt = last_dt.replace(tzinfo=timezone.utc)
+    gap_seconds = (datetime.now(timezone.utc) - last_dt).total_seconds()
+
+    if gap_seconds > threshold * expected_interval_seconds:
+        missed_count = int(gap_seconds / expected_interval_seconds)
+        return missed_count, last_run_at
+    return 0, None
 
 
 def _estimate_cost(linkedin_queries: int, new_jobs_scored: int) -> dict:
@@ -88,6 +112,16 @@ async def run(
                 f"❌ IL Job Scraper run aborted\n{balance_msg}", level="error"
             )
             raise AbortError(balance_msg)
+
+        settings = load_settings()
+        missed_count, last_run_at = _check_missed_runs(db_path, settings)
+        if missed_count > 0:
+            logger.warning("[orchestrator] %d scheduled run(s) missed since %s", missed_count, last_run_at)
+            await send_alert(
+                f"⚠️ IL Job Scraper: {missed_count} scheduled run(s) missed.\n"
+                f"Last successful run: {last_run_at}",
+                level="warning",
+            )
 
         companies = get_active_companies()
         if single_company:

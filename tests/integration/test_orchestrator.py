@@ -3,6 +3,7 @@ Integration tests for the Orchestrator.
 All agents, DB, and Telegram are mocked — no live scraping or API calls.
 """
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
@@ -250,6 +251,83 @@ async def test_low_balance_aborts_run_and_sends_alert(tmp_db: Path) -> None:
     assert len(alerts_sent) == 1
     assert "aborted" in alerts_sent[0].lower()
     mock_careers.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_first_run_no_missed_run_alert(tmp_db: Path) -> None:
+    """No previous run in DB (first run) → no missed-run alert."""
+    alerts_sent: list[str] = []
+
+    async def capture_alert(message: str, level: str = "warning") -> None:
+        alerts_sent.append(message)
+
+    with patch("agents.orchestrator.get_last_successful_run", return_value=None), \
+         patch("notifications.router.send_alert", side_effect=capture_alert), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "success"
+    assert alerts_sent == []
+
+
+@pytest.mark.asyncio
+async def test_recent_run_within_threshold_no_missed_alert(tmp_db: Path) -> None:
+    """Last run 20h ago (well under the 7-day threshold) → no missed-run alert."""
+    alerts_sent: list[str] = []
+
+    async def capture_alert(message: str, level: str = "warning") -> None:
+        alerts_sent.append(message)
+
+    recent_run_at = (datetime.now(timezone.utc) - timedelta(hours=20)).isoformat()
+
+    with patch("agents.orchestrator.get_last_successful_run", return_value=recent_run_at), \
+         patch("notifications.router.send_alert", side_effect=capture_alert), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "success"
+    assert alerts_sent == []
+
+
+@pytest.mark.asyncio
+async def test_old_run_exceeds_threshold_missed_alert_sent(tmp_db: Path) -> None:
+    """Last run 10 days ago (exceeds 7-day threshold) → alert sent with count and timestamp."""
+    alerts_sent: list[str] = []
+
+    async def capture_alert(message: str, level: str = "warning") -> None:
+        alerts_sent.append(message)
+
+    old_run_at = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+
+    with patch("agents.orchestrator.get_last_successful_run", return_value=old_run_at), \
+         patch("notifications.router.send_alert", side_effect=capture_alert), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "success"
+    assert len(alerts_sent) == 1
+    assert "missed" in alerts_sent[0].lower()
+    # 10 days / (7 days / 3 runs per week) = ~4.3 → 4 missed runs
+    assert "4" in alerts_sent[0]
+    assert old_run_at in alerts_sent[0]
 
 
 @pytest.mark.asyncio
