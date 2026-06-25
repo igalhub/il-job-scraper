@@ -35,7 +35,7 @@ def test_missing_telegram_token_exits_with_message(monkeypatch: pytest.MonkeyPat
 
 
 @pytest.mark.asyncio
-async def test_db_write_check_passes(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_db_write_check_passes(monkeypatch: pytest.MonkeyPatch, valid_settings: dict) -> None:
     """verify_db_write returning True → run_startup_checks returns True (no DB failure)."""
     monkeypatch.setenv("APIFY_TOKEN", "test-token")
     monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
@@ -43,6 +43,7 @@ async def test_db_write_check_passes(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
 
     with patch("dotenv.load_dotenv"), \
+         patch("config.loader.load_settings", return_value=valid_settings), \
          patch("startup_check.init_db"), \
          patch("startup_check.verify_db_write", return_value=True), \
          patch("startup_check._check_telegram", new_callable=AsyncMock, return_value=(True, "OK")), \
