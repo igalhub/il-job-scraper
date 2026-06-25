@@ -265,6 +265,88 @@ on repeat runs (ILS-002) does not happen.
 
 ---
 
+### ILS-015 — README
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** The project has no README. A public-facing entry point is needed
+before the repo goes public.
+
+**Acceptance criteria:**
+- [ ] What the project is and what it does (one short paragraph)
+- [ ] Prerequisites (Python version, uv, Playwright, Apify account, Anthropic
+      API key, Telegram bot)
+- [ ] Setup: clone, create venv with uv, install deps, copy .env.example → .env,
+      fill keys, copy config/profile.yaml.example → config/profile.yaml
+- [ ] How to run: manual (`python main.py run --dry-run`), scheduled (systemd
+      user unit install steps)
+- [ ] Config reference: key sections of settings.yaml (scoring, ranking,
+      expiry, apify) explained in a table
+- [ ] Agent summary: one line each for linkedin_agent, careers_agent,
+      job_boards_agent (Greenhouse + Lever), enrichment_agent, analyser_agent
+- [ ] Honest scope note: what's tested (unit + integration), what's not
+      (AllJobs/Drushim selectors, live Apify runs)
+
+---
+
+### ILS-016 — LICENSE
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** No LICENSE file. Required before the repo goes public.
+
+**Acceptance criteria:**
+- [ ] MIT license file added at repo root
+- [ ] Copyright line: "Copyright (c) 2026 igalhub"
+- [ ] No other files changed
+
+---
+
+### ILS-017 — Pre-publish security audit (user-only, not delegatable)
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** Before the repo goes public, a manual security audit is required.
+This ticket is not delegatable — the same process that could have introduced a
+leak is poorly positioned to catch it.
+
+**Checklist (performed by igalhub, not Claude):**
+- [ ] `git log --all --full-history -- .env` returns nothing
+- [ ] `git log --all --full-history -- "data/*.db"` returns nothing
+- [ ] `git log --all --full-history -- "analyses/"` returns nothing
+- [ ] `git log --all --full-history -- "config/profile.yaml"` returns nothing
+- [ ] Full blob scan: `git cat-file --batch-all-objects --batch-check` piped
+      through a grep for known secret patterns (API key prefixes, token lengths)
+- [ ] Fresh clone to a temp dir, `uv sync`, `python main.py run --dry-run`
+      completes without errors
+- [ ] CI badge green before flipping repo to public
+
+---
+
+### ILS-018 — .gitignore review
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** Before going public, verify all sensitive and generated files are
+covered by .gitignore.
+
+**Acceptance criteria:**
+- [ ] `uv.lock` is NOT gitignored (should be committed for reproducibility)
+- [ ] `analyses/` is gitignored (generated DOCX outputs)
+- [ ] `new_companies.log` is gitignored
+- [ ] `config/profile.yaml` is gitignored (contains personal CV data)
+- [ ] `data/` (SQLite DB) is gitignored
+- [ ] `.env` is gitignored
+- [ ] `exports/` is gitignored if it exists
+- [ ] Run `git status` on a clean tree after confirming — no untracked sensitive
+      files visible
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -283,3 +365,7 @@ on repeat runs (ILS-002) does not happen.
 | ILS-012 | Dashboard improvements | OPEN |
 | ILS-013 | Config validation on startup | OPEN |
 | ILS-014 | Score only new jobs | OPEN |
+| ILS-015 | README | OPEN |
+| ILS-016 | LICENSE | OPEN |
+| ILS-017 | Pre-publish security audit (user-only) | OPEN |
+| ILS-018 | .gitignore review | OPEN |
