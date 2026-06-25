@@ -20,6 +20,9 @@ DB: data/il-job-scraper.db
 6. `git push origin main`
 7. Update this file and the external brief if architecture/config/behaviour changed
 
+Planned improvements are tracked in `TICKETS.md` — open a ticket there before starting any new feature.
+No PM/Developer/QA role separation; this project uses direct branch-based development.
+
 **.env must never be committed.** Run `git status` before every `git add`.
 
 ## Critical Implementation Rules
