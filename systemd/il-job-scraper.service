@@ -5,7 +5,6 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=igalv
 WorkingDirectory=/home/igalv/claudecode/projects/il-job-scraper
 EnvironmentFile=/home/igalv/claudecode/projects/il-job-scraper/.env
 ExecStart=/home/igalv/claudecode/projects/il-job-scraper/.venv/bin/python main.py run --dashboard
