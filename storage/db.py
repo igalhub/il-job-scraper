@@ -356,6 +356,18 @@ def update_job_status(job_id: int, status: str, db_path: Path = DB_PATH) -> None
         conn.close()
 
 
+def get_last_successful_run(db_path: Path = DB_PATH) -> str | None:
+    """Return started_at of the most recent successful run, or None if no successful run exists."""
+    conn = get_connection(db_path)
+    try:
+        row = conn.execute(
+            "SELECT started_at FROM runs WHERE status = 'success' ORDER BY id DESC LIMIT 1"
+        ).fetchone()
+        return row["started_at"] if row else None
+    finally:
+        conn.close()
+
+
 def cleanup_old_descriptions(age_days: int = 60,
                              eligible_statuses: tuple = ("rejected", "expired"),
                              db_path: Path = DB_PATH) -> int:

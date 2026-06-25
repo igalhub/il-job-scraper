@@ -10,6 +10,7 @@ from storage.db import (
     get_company_id,
     get_connection,
     get_existing_relevance_scores,
+    get_last_successful_run,
     increment_company_failures,
     init_db,
     reset_company_failures,
@@ -302,3 +303,28 @@ def test_get_existing_relevance_scores_empty_for_unknown_urls(tmp_db: Path) -> N
 
 def test_get_existing_relevance_scores_empty_input(tmp_db: Path) -> None:
     assert get_existing_relevance_scores([], tmp_db) == {}
+
+
+def test_get_last_successful_run_returns_none_on_empty_db(tmp_db: Path) -> None:
+    """Fresh DB with no runs → returns None."""
+    assert get_last_successful_run(tmp_db) is None
+
+
+def test_get_last_successful_run_returns_most_recent_success(tmp_db: Path) -> None:
+    """Most recent successful run's started_at is returned; failed runs are ignored."""
+    write_run({
+        "started_at": "2026-06-01T08:00:00+00:00",
+        "completed_at": "2026-06-01T08:30:00+00:00",
+        "jobs_found": 10, "jobs_new": 5, "jobs_expired": 0, "errors": 0,
+        "status": "failed",
+        "estimated_cost": None, "sources_summary": "{}",
+    }, tmp_db)
+    write_run({
+        "started_at": "2026-06-03T08:00:00+00:00",
+        "completed_at": "2026-06-03T08:28:00+00:00",
+        "jobs_found": 12, "jobs_new": 3, "jobs_expired": 0, "errors": 0,
+        "status": "success",
+        "estimated_cost": None, "sources_summary": "{}",
+    }, tmp_db)
+    result = get_last_successful_run(tmp_db)
+    assert result == "2026-06-03T08:00:00+00:00"

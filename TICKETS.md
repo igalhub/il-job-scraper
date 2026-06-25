@@ -181,7 +181,7 @@ with insufficient credits will silently produce zero LinkedIn results
 
 ### ILS-011 — Missed-run detection
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** MEDIUM
 
 **Problem:** If the systemd timer fails to fire (machine off, timer
@@ -375,7 +375,7 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-008 | Apify partial-failure notification | DONE |
 | ILS-009 | Notification channel abstraction | DONE |
 | ILS-010 | Startup check: Apify credit balance warning | DONE |
-| ILS-011 | Missed-run detection | OPEN |
+| ILS-011 | Missed-run detection | DONE |
 | ILS-012 | Dashboard improvements | OPEN |
 | ILS-013 | Config validation on startup | OPEN |
 | ILS-014 | Score only new jobs | OPEN |
