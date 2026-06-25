@@ -11,7 +11,7 @@ from pathlib import Path
 from thefuzz import fuzz
 
 from config.loader import load_roles, load_settings
-from storage.db import DB_PATH, expire_stale_jobs, get_company_id, upsert_job
+from storage.db import DB_PATH, expire_stale_jobs, get_company_id, get_existing_relevance_scores, upsert_job
 from storage.models import JobPosting
 
 logger = logging.getLogger(__name__)
@@ -344,9 +344,19 @@ async def run(
     logger.info("[enrichment] Seniority filter: %d → %d jobs", len(geo_jobs), len(seniority_jobs))
 
     # Step 4: Score only new jobs (not already in DB)
-    new_jobs = [j for j in seniority_jobs if True]  # All jobs from this run are candidates
-    # In practice, upsert_job returns False for existing rows — we score all and let DB handle idempotency
-    scored_jobs = await score_jobs(seniority_jobs)
+    existing_scores = get_existing_relevance_scores(
+        [j.job_url for j in seniority_jobs], db_path
+    )
+    new_jobs = [j for j in seniority_jobs if j.job_url not in existing_scores]
+    existing_jobs = [
+        j.model_copy(update={"relevance_score": existing_scores[j.job_url]})
+        for j in seniority_jobs if j.job_url in existing_scores
+    ]
+    logger.info(
+        "[enrichment] Scoring: %d new, %d existing (skipped)", len(new_jobs), len(existing_jobs)
+    )
+    scored_new = await score_jobs(new_jobs)
+    scored_jobs = scored_new + existing_jobs
 
     # Step 5 + 6: Rank + write to DB
     new_count = 0
