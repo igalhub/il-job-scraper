@@ -304,7 +304,7 @@ before the repo goes public.
 
 ### ILS-017 — Pre-publish security audit (user-only, not delegatable)
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** HIGH
 
 **Problem:** Before the repo goes public, a manual security audit is required.
@@ -346,7 +346,7 @@ covered by .gitignore.
 
 ### ILS-019 — CI pipeline
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** HIGH
 
 **Problem:** There is no automated CI. Every merge to main is unverified by an
@@ -381,6 +381,6 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-014 | Score only new jobs | OPEN |
 | ILS-015 | README | DONE |
 | ILS-016 | LICENSE | DONE |
-| ILS-017 | Pre-publish security audit (user-only) | OPEN |
+| ILS-017 | Pre-publish security audit (user-only) | DONE |
 | ILS-018 | .gitignore review | DONE |
-| ILS-019 | CI pipeline | OPEN |
+| ILS-019 | CI pipeline | DONE |
