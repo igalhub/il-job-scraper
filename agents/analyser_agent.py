@@ -402,7 +402,7 @@ async def run(
 
     # ── Step 8: Telegram completion notification ──────────────────────────
     try:
-        from notifications.telegram import send_tailor_complete
+        from notifications.router import send_tailor_complete
 
         job_title_display = (row.get("title") or "") if row else content.get("role_title") or ""
         company_display = (row.get("company_name") or "") if row else ""

@@ -349,7 +349,7 @@ def telegram(
     test: bool = typer.Option(False, "--test"),
 ) -> None:
     """Test Telegram connectivity."""
-    from notifications.telegram import send_test_ping
+    from notifications.router import send_test_ping
     ok = asyncio.run(send_test_ping())
     typer.echo("Telegram ping OK ✓" if ok else "Telegram ping FAILED ✗")
 
