@@ -328,8 +328,7 @@ leak is poorly positioned to catch it.
 
 ### ILS-018 — .gitignore review
 
-**Status:** OPEN
-**Priority:** HIGH
+**Status:** DONE
 
 **Problem:** Before going public, verify all sensitive and generated files are
 covered by .gitignore.
@@ -368,4 +367,4 @@ covered by .gitignore.
 | ILS-015 | README | OPEN |
 | ILS-016 | LICENSE | OPEN |
 | ILS-017 | Pre-publish security audit (user-only) | OPEN |
-| ILS-018 | .gitignore review | OPEN |
+| ILS-018 | .gitignore review | DONE |
