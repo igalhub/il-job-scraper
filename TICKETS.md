@@ -292,8 +292,7 @@ before the repo goes public.
 
 ### ILS-016 — LICENSE
 
-**Status:** OPEN
-**Priority:** HIGH
+**Status:** DONE
 
 **Problem:** No LICENSE file. Required before the repo goes public.
 
@@ -365,6 +364,6 @@ covered by .gitignore.
 | ILS-013 | Config validation on startup | OPEN |
 | ILS-014 | Score only new jobs | OPEN |
 | ILS-015 | README | OPEN |
-| ILS-016 | LICENSE | OPEN |
+| ILS-016 | LICENSE | DONE |
 | ILS-017 | Pre-publish security audit (user-only) | OPEN |
 | ILS-018 | .gitignore review | DONE |
