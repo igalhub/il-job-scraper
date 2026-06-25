@@ -155,7 +155,7 @@ call sites accumulate.
 
 ### ILS-010 — Startup check: Apify credit balance warning
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** MEDIUM
 
 **Problem:** `startup_check.py` verifies env vars and DB connectivity
@@ -374,7 +374,7 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-007 | Test suite (214 tests) | DONE |
 | ILS-008 | Apify partial-failure notification | DONE |
 | ILS-009 | Notification channel abstraction | DONE |
-| ILS-010 | Startup check: Apify credit balance warning | OPEN |
+| ILS-010 | Startup check: Apify credit balance warning | DONE |
 | ILS-011 | Missed-run detection | OPEN |
 | ILS-012 | Dashboard improvements | OPEN |
 | ILS-013 | Config validation on startup | OPEN |

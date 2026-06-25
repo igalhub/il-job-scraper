@@ -50,6 +50,43 @@ async def _check_apify(token: str, timeout: int = 10) -> tuple[bool, str]:
         return False, f"Request error: {e}"
 
 
+async def check_apify_balance(
+    token: str, min_balance_usd: float, timeout: int = 2
+) -> tuple[bool, str]:
+    """
+    Check Apify account prepaid balance. Returns (ok, message).
+    Returns (True, ...) on any connectivity or parsing issue — never aborts on uncertainty.
+    Returns (False, ...) only when balance is confirmed below threshold.
+    Uses /v2/users/me which does not consume Apify credits.
+    """
+    if not token:
+        return True, "no APIFY_TOKEN — skipping balance check"
+    url = "https://api.apify.com/v2/users/me"
+    try:
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            resp = await client.get(url, headers={"Authorization": f"Bearer {token}"})
+        if resp.status_code != 200:
+            logger.warning("[startup] Apify balance check HTTP %s — skipping", resp.status_code)
+            return True, f"Apify API returned HTTP {resp.status_code} — skipping balance check"
+        balance = resp.json().get("data", {}).get("availableBalance")
+        if balance is None:
+            logger.debug("[startup] availableBalance absent from Apify response — skipping check")
+            return True, "Apify balance info unavailable — skipping threshold check"
+        balance = float(balance)
+        if balance < min_balance_usd:
+            msg = (
+                f"Apify balance ${balance:.2f} is below the ${min_balance_usd:.2f} threshold"
+                f" — LinkedIn scraping may fail mid-run"
+            )
+            logger.error("[startup] %s", msg)
+            return False, msg
+        logger.info("[startup] Apify balance $%.2f (threshold $%.2f) — OK", balance, min_balance_usd)
+        return True, f"Apify balance ${balance:.2f} — OK"
+    except (httpx.TimeoutException, httpx.RequestError) as e:
+        logger.warning("[startup] Apify balance check failed (%s) — continuing in degraded mode", e)
+        return True, "Apify API unreachable — skipping balance check (degraded mode)"
+
+
 async def _check_playwright(timeout: int = 30) -> tuple[bool, str]:
     try:
         from playwright.async_api import async_playwright

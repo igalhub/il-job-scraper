@@ -38,6 +38,7 @@ cleanup:
 
 apify:
   cost_per_run: 0.006
+  min_balance_usd: 1.0
 
 notifications:
   channels: [telegram]
