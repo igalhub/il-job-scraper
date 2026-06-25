@@ -12,6 +12,7 @@ from thefuzz import fuzz
 from config.loader import get_linkedin_urls, load_companies, load_settings
 from logging_config import log_scrape_error
 from mcp.apify_client import ApifyError, run_linkedin_jobs_by_url
+from notifications.telegram import send_message
 from storage.models import JobPosting
 
 logger = logging.getLogger(__name__)
@@ -75,17 +76,34 @@ def _parse_linkedin_item(item: dict, company_names: list[str]) -> JobPosting | N
     )
 
 
+async def _send_partial_failure_alert(
+    failures: list[tuple[str, str]], total: int
+) -> None:
+    succeeded = total - len(failures)
+    failed_lines = "\n".join(f"• {label} ({err})" for label, err in failures)
+    text = (
+        f"⚠️ <b>LinkedIn scraper — partial failure</b>\n\n"
+        f"{len(failures)} of {total} queries failed:\n"
+        f"{failed_lines}\n\n"
+        f"{succeeded} of {total} succeeded."
+    )
+    await send_message(text)
+
+
 async def run(timeout: int = 300) -> list[JobPosting]:
     """
     Run 8 Israel-wide role queries via Apify using pre-built LinkedIn search URLs.
     Each query returns up to 25 results; filtered client-side by company name.
     Skips (logs + continues) on ApifyError after retry exhausted.
+    Sends one Telegram alert after the loop if some (but not all) queries failed.
     """
     role_urls = get_linkedin_urls()
     company_names = [c["name"] for c in load_companies()]
     settings = load_settings()
     max_results = settings.get("scraping", {}).get("max_linkedin_results_per_query", 25)
 
+    total_queries = len(role_urls)
+    failures: list[tuple[str, str]] = []  # (label, error_type)
     all_jobs: list[JobPosting] = []
 
     for role_cat, entry in role_urls.items():
@@ -111,10 +129,14 @@ async def run(timeout: int = 300) -> list[JobPosting]:
         except ApifyError as e:
             log_scrape_error("linkedin_agent", role_cat, e)
             logger.warning("[linkedin] Skipping '%s' after retry exhausted", label)
+            failures.append((label, type(e).__name__))
         except Exception as e:
             log_scrape_error("linkedin_agent", role_cat, e)
 
         await asyncio.sleep(1.0)
+
+    if 0 < len(failures) < total_queries:
+        await _send_partial_failure_alert(failures, total_queries)
 
     logger.info("[linkedin] Total jobs after company filter: %d", len(all_jobs))
     return all_jobs

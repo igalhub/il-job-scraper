@@ -137,3 +137,78 @@ async def test_linkedin_run_8_queries() -> None:
         await linkedin_run(timeout=5)
 
     assert call_count == 8, f"Expected 8 Apify calls, got {call_count}"
+
+
+@pytest.mark.asyncio
+async def test_partial_failure_sends_one_alert() -> None:
+    """One ApifyError among 8 queries → exactly one Telegram alert sent."""
+    from mcp.apify_client import ApifyError
+
+    call_count = 0
+
+    async def fail_first(**kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            raise ApifyError("credits exhausted")
+        return []
+
+    with patch("agents.linkedin_agent.run_linkedin_jobs_by_url", side_effect=fail_first), \
+         patch("agents.linkedin_agent.asyncio.sleep", new_callable=AsyncMock), \
+         patch("agents.linkedin_agent.send_message", new_callable=AsyncMock) as mock_send:
+        await linkedin_run(timeout=5)
+
+    assert mock_send.call_count == 1, (
+        f"Expected 1 alert, got {mock_send.call_count}"
+    )
+
+
+@pytest.mark.asyncio
+async def test_partial_failure_alert_content() -> None:
+    """Partial-failure alert includes failed keyword label, error type, and success/fail counts."""
+    from mcp.apify_client import ApifyError
+
+    call_count = 0
+
+    async def fail_first(**kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            raise ApifyError("actor timed out")
+        return []
+
+    with patch("agents.linkedin_agent.run_linkedin_jobs_by_url", side_effect=fail_first), \
+         patch("agents.linkedin_agent.asyncio.sleep", new_callable=AsyncMock), \
+         patch("agents.linkedin_agent.send_message", new_callable=AsyncMock) as mock_send:
+        await linkedin_run(timeout=5)
+
+    alert_text = mock_send.call_args[0][0]
+    assert "ApifyError" in alert_text
+    assert "1 of 8" in alert_text
+    assert "7 of 8" in alert_text
+
+
+@pytest.mark.asyncio
+async def test_all_queries_fail_no_partial_alert() -> None:
+    """All 8 queries fail → no partial-failure alert (all-fail is orchestrator's concern)."""
+    from mcp.apify_client import ApifyError
+
+    with patch("agents.linkedin_agent.run_linkedin_jobs_by_url",
+               new_callable=AsyncMock, side_effect=ApifyError("no credits")), \
+         patch("agents.linkedin_agent.asyncio.sleep", new_callable=AsyncMock), \
+         patch("agents.linkedin_agent.send_message", new_callable=AsyncMock) as mock_send:
+        await linkedin_run(timeout=5)
+
+    mock_send.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_no_failures_no_alert() -> None:
+    """All 8 queries succeed → no Telegram alert sent."""
+    with patch("agents.linkedin_agent.run_linkedin_jobs_by_url",
+               new_callable=AsyncMock, return_value=[]), \
+         patch("agents.linkedin_agent.asyncio.sleep", new_callable=AsyncMock), \
+         patch("agents.linkedin_agent.send_message", new_callable=AsyncMock) as mock_send:
+        await linkedin_run(timeout=5)
+
+    mock_send.assert_not_called()

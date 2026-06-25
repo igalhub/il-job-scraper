@@ -94,7 +94,7 @@ utils. All tests offline (no live API calls in CI).
 
 ### ILS-008 — Apify partial-failure notification
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** HIGH
 
 **Problem:** When an Apify keyword query fails (credits exhausted, API
@@ -372,7 +372,7 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-005 | Job boards agent (Greenhouse + Lever) | DONE |
 | ILS-006 | Systemd fix: paths and User= removal | DONE |
 | ILS-007 | Test suite (214 tests) | DONE |
-| ILS-008 | Apify partial-failure notification | OPEN |
+| ILS-008 | Apify partial-failure notification | DONE |
 | ILS-009 | Notification channel abstraction | OPEN |
 | ILS-010 | Startup check: Apify credit balance warning | OPEN |
 | ILS-011 | Missed-run detection | OPEN |
