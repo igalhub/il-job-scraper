@@ -26,6 +26,9 @@ def make_job(n: int = 1, **kwargs) -> JobPosting:
 
 
 FAKE_JOBS = [make_job(i) for i in range(1, 4)]
+BALANCE_OK = (True, "Apify balance $5.00 — OK")
+BALANCE_LOW = (False, "Apify balance $0.20 is below the $1.00 threshold — LinkedIn scraping may fail mid-run")
+BALANCE_DEGRADED = (True, "Apify API unreachable — skipping balance check (degraded mode)")
 
 
 @pytest.fixture
@@ -46,6 +49,7 @@ async def test_run_record_written_on_success(tmp_db: Path) -> None:
          patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("agents.orchestrator.write_run", return_value=1) as mock_write:
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -66,6 +70,7 @@ async def test_failure_sends_telegram_alert(tmp_db: Path) -> None:
                side_effect=RuntimeError("simulated crash")), \
          patch("agents.orchestrator._send_failure_alert", side_effect=fake_alert), \
          patch("agents.orchestrator.write_run", return_value=1), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock):
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -84,6 +89,7 @@ async def test_dry_run_skips_enrichment_and_db_write(tmp_db: Path) -> None:
          patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
          patch("agents.enrichment_agent.run", new_callable=AsyncMock) as mock_enrich, \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("agents.orchestrator.write_run") as mock_write_run:
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db, dry_run=True)
@@ -108,6 +114,7 @@ async def test_single_company_filter(tmp_db: Path) -> None:
          patch("agents.enrichment_agent.run", new_callable=AsyncMock, return_value=([], 0)), \
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("agents.orchestrator.write_run", return_value=1):
         from agents.orchestrator import run as orch_run
         await orch_run(db_path=tmp_db, single_company="monday.com")
@@ -133,6 +140,7 @@ async def test_success_sends_digest(tmp_db: Path) -> None:
          patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
          patch("notifications.telegram.send_digest", side_effect=capture_digest), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("agents.orchestrator.write_run", return_value=1):
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
@@ -159,6 +167,7 @@ async def test_run_record_includes_cost_estimate(tmp_db: Path) -> None:
          patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("agents.orchestrator.write_run", side_effect=capture_write):
         from agents.orchestrator import run as orch_run
         await orch_run(db_path=tmp_db)
@@ -186,6 +195,7 @@ async def test_run_record_includes_expired_count(tmp_db: Path) -> None:
          patch("notifications.telegram.send_instant_alert", new_callable=AsyncMock), \
          patch("notifications.telegram.send_digest", new_callable=AsyncMock), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("agents.orchestrator.write_run", side_effect=capture_write):
         from agents.orchestrator import run as orch_run
         await orch_run(db_path=tmp_db)
@@ -210,9 +220,49 @@ async def test_failure_does_not_send_digest(tmp_db: Path) -> None:
          patch("agents.orchestrator._send_failure_alert", new_callable=AsyncMock), \
          patch("notifications.telegram.send_digest", side_effect=capture_digest), \
          patch("agents.orchestrator.write_run", return_value=1), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
          patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock):
         from agents.orchestrator import run as orch_run
         summary = await orch_run(db_path=tmp_db)
 
     assert summary.status == "failed"
     assert digests_sent == [], "digest must not be sent on failure"
+
+
+@pytest.mark.asyncio
+async def test_low_balance_aborts_run_and_sends_alert(tmp_db: Path) -> None:
+    """Apify balance below threshold → run aborted, alert sent via router, status=failed."""
+    alerts_sent: list[str] = []
+
+    async def capture_alert(message: str, level: str = "warning") -> None:
+        alerts_sent.append(message)
+
+    with patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_LOW), \
+         patch("notifications.router.send_alert", side_effect=capture_alert), \
+         patch("agents.careers_agent.run", new_callable=AsyncMock) as mock_careers, \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "failed"
+    assert summary.errors == 1
+    assert len(alerts_sent) == 1
+    assert "aborted" in alerts_sent[0].lower()
+    mock_careers.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_degraded_balance_api_run_continues(tmp_db: Path) -> None:
+    """Apify API unreachable during balance check → run continues (degraded mode)."""
+    with patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_DEGRADED), \
+         patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=[]) as mock_careers, \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.status == "success"
+    mock_careers.assert_called_once()

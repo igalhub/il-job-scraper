@@ -17,6 +17,10 @@ from storage.models import JobPosting, RunSummary
 logger = logging.getLogger(__name__)
 
 
+class AbortError(Exception):
+    """Run aborted intentionally — alert already sent, do not trigger generic failure path."""
+
+
 async def _send_failure_alert(message: str) -> None:
     """Best-effort Telegram alert on pipeline failure. Never raises."""
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "")
@@ -58,7 +62,8 @@ async def run(
     """
     from agents import careers_agent, job_boards_agent, linkedin_agent
     from agents import enrichment_agent
-    from notifications.router import send_digest, send_instant_alert
+    from notifications.router import send_alert, send_digest, send_instant_alert
+    from startup_check import check_apify_balance
 
     started_at = datetime.now(timezone.utc).isoformat()
     run_status = "success"
@@ -70,6 +75,19 @@ async def run(
     try:
         init_db(db_path)
         seed_companies(load_companies(), db_path)
+
+        min_balance_usd = load_settings().get("apify", {}).get("min_balance_usd", 1.0)
+        balance_ok, balance_msg = await check_apify_balance(
+            os.getenv("APIFY_TOKEN", ""), min_balance_usd
+        )
+        if not balance_ok:
+            run_status = "failed"
+            errors += 1
+            logger.error("[orchestrator] Aborting run: %s", balance_msg)
+            await send_alert(
+                f"❌ IL Job Scraper run aborted\n{balance_msg}", level="error"
+            )
+            raise AbortError(balance_msg)
 
         companies = get_active_companies()
         if single_company:
@@ -125,6 +143,9 @@ async def run(
         elif dry_run:
             logger.info("[orchestrator] DRY RUN — skipping DB write and Telegram alerts")
             run_id = 0
+
+    except AbortError:
+        pass  # status, errors, and alert already handled above
 
     except Exception as exc:
         run_status = "failed"
