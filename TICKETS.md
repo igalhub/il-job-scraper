@@ -1,0 +1,248 @@
+# TICKETS — IL Job Scraper
+
+This file tracks completed work and planned improvements.
+All 214 tests must pass before any ticket is marked DONE.
+
+Change process: `git checkout -b feature/<name>` → implement + tests →
+`pytest tests/ -v --tb=short` → merge to main → update CLAUDE.md if needed.
+
+---
+
+## Completed work
+
+### ILS-001 — Foundation: scraper pipeline, DB, systemd
+
+**Status:** DONE
+
+Core pipeline: LinkedIn via Apify, careers pages via Playwright + httpx,
+AllJobs and Drushim via scrapers, Greenhouse and Lever via APIs.
+SQLite DB with idempotent writes. systemd timer (Sun/Tue/Thu 08:00).
+Telegram digest notification on run completion.
+
+### ILS-002 — Claude-based relevance scoring
+
+**Status:** DONE
+
+Batch scoring of new jobs via Claude API (claude-sonnet-4-6). Prompt
+caching on system prompt. Only new jobs scored (reduces cost ~80% after
+first run). Score threshold filtering before digest. Config-driven
+(model, max_tokens, batch_size in config/settings.yaml).
+
+### ILS-003 — CV Tailor (Analyser Agent)
+
+**Status:** DONE
+
+On-demand job fit analysis and CV tailoring. Generates tailored DOCX
+resumes from three base templates (devops.docx, nvidia.docx,
+infosystems.docx). Telegram completion notification with --open flag.
+
+### ILS-004 — Enrichment Agent
+
+**Status:** DONE
+
+Post-scrape enrichment pipeline. Adds missing fields, normalises
+company names, resolves seniority, applies geo scoring
+(central region boost from config/settings.yaml).
+
+### ILS-005 — Job boards agent (AllJobs + Drushim)
+
+**Status:** DONE
+
+Dedicated agent for Israeli job boards. Scrapes AllJobs and Drushim
+with role keyword matching, deduplication against LinkedIn/careers
+results, and source priority (linkedin > careers_page > greenhouse >
+lever > alljobs > drushim).
+
+### ILS-006 — Systemd fix: paths and User= removal
+
+**Status:** DONE
+**Commit:** a658577, 3187f37
+
+Fixed two bugs in systemd/il-job-scraper.service:
+1. Wrong WorkingDirectory/EnvironmentFile/ExecStart paths
+   (pointed to /home/igalv/il-job-scraper instead of
+   /home/igalv/claudecode/projects/il-job-scraper)
+2. `User=igalv` in a user unit caused status=216/GROUP error — removed
+
+### ILS-007 — Test suite (214 tests)
+
+**Status:** DONE
+
+Unit and integration tests covering: Apify client, DB CRUD, scoring,
+enrichment, Telegram notifications, CV tailor, startup check, scrapers,
+utils. All tests offline (no live API calls in CI).
+
+---
+
+## Planned improvements
+
+### ILS-008 — Apify partial-failure notification
+
+**Status:** OPEN
+**Priority:** HIGH
+
+**Problem:** When an Apify keyword query fails (credits exhausted, API
+error, timeout), `linkedin_agent.py` catches `ApifyError`, logs a
+warning, and continues silently. A full pipeline failure does send a
+Telegram alert (via `_send_failure_alert` in orchestrator.py), but
+partial LinkedIn failures (one or more keywords fail while others
+succeed) are invisible — the digest arrives with fewer jobs and no
+indication why.
+
+**Acceptance criteria:**
+- [ ] When one or more Apify keyword queries fail with `ApifyError`,
+      a notification is sent via the configured channel (Telegram by
+      default, but implementation should be channel-agnostic — route
+      through a shared `send_alert()` or similar)
+- [ ] The notification includes: which keywords failed, the error type
+      (ApifyError, timeout, HTTP status), and a count of how many
+      keywords succeeded vs failed
+- [ ] If ALL keywords fail (e.g. credits fully exhausted), the existing
+      `_send_failure_alert` path is sufficient — this ticket covers
+      partial failures only
+- [ ] Notification is deduplicated per run — one summary alert, not one
+      per failed keyword
+- [ ] Existing 214 tests still pass; new tests cover the partial-failure
+      notification path (mocked)
+- [ ] No new external dependencies — use existing Telegram notification
+      infrastructure
+
+**Implementation note:** accumulate failures in a list during the
+keyword loop, then send one alert after the loop if `failures` is
+non-empty. Don't send per-keyword alerts.
+
+---
+
+### ILS-009 — Notification channel abstraction
+
+**Status:** OPEN
+**Priority:** MEDIUM
+
+**Problem:** All notifications go through `notifications/telegram.py`
+directly. Adding a second channel (email, Slack, webhook) requires
+touching every call site. The Apify failure alert (ILS-008) is a good
+trigger to introduce a thin abstraction now rather than after more
+call sites accumulate.
+
+**Acceptance criteria:**
+- [ ] `notifications/` gets a unified `send_alert(message, level)` and
+      `send_digest(summary)` interface
+- [ ] Telegram remains the default and only implementation
+- [ ] All existing call sites updated to use the interface
+- [ ] Channel selection driven by config/settings.yaml
+      (e.g. `notifications: channels: [telegram]`)
+- [ ] Adding a second channel (e.g. email) in future requires only:
+      a new implementation file + one config line — no call site changes
+- [ ] All 214 tests still pass; interface is tested with mocks
+
+---
+
+### ILS-010 — Startup check: Apify credit balance warning
+
+**Status:** OPEN
+**Priority:** MEDIUM
+
+**Problem:** `startup_check.py` verifies env vars and DB connectivity
+before a run. It does not check Apify credit balance. A run that starts
+with insufficient credits will silently produce zero LinkedIn results
+(or trigger ILS-008 alerts mid-run if that ticket is implemented).
+
+**Acceptance criteria:**
+- [ ] Startup check queries the Apify account balance API before the
+      run starts
+- [ ] If balance is below a configurable threshold
+      (config/settings.yaml: `apify: min_balance_usd: 1.0`), the run
+      is aborted with a clear error and a Telegram alert
+- [ ] If the Apify API is unreachable, startup check logs a warning
+      but does not abort (degraded mode — careers/boards scraping
+      can still run)
+- [ ] Balance check is fast (< 2s timeout) and does not count against
+      Apify usage costs
+- [ ] New tests cover: balance OK, balance below threshold, API
+      unreachable
+
+---
+
+### ILS-011 — Missed-run detection
+
+**Status:** OPEN
+**Priority:** MEDIUM
+
+**Problem:** If the systemd timer fails to fire (machine off, timer
+not installed, service crash on startup), there is no detection or
+alert. The `expiry: missed_runs_threshold` config key exists but is
+not implemented.
+
+**Acceptance criteria:**
+- [ ] On each run, compare the current run timestamp to the previous
+      run timestamp stored in the DB
+- [ ] If the gap exceeds `missed_runs_threshold` expected intervals
+      (currently 3, configurable), send a Telegram alert noting how
+      many runs were missed and when the last successful run was
+- [ ] The check runs at the start of each successful run, not as a
+      separate process
+- [ ] Tests cover: gap within threshold (no alert), gap exceeding
+      threshold (alert), no previous run in DB (first run, no alert)
+
+---
+
+### ILS-012 — Dashboard improvements
+
+**Status:** OPEN
+**Priority:** LOW
+
+**Problem:** The `--dashboard` flag produces output, but the exact
+content and format have not been reviewed since the CV Tailor addition.
+Specific known gaps:
+- No per-source breakdown (how many jobs from LinkedIn vs careers vs
+  boards)
+- No cost summary (Apify spend + Claude API spend per run)
+- No trend line (jobs found per run over time)
+
+**Acceptance criteria:**
+- [ ] Dashboard shows per-source job counts for the current run
+- [ ] Dashboard shows estimated cost breakdown:
+      Apify (N runs × $0.006) + Claude API (N tokens × rate)
+- [ ] Dashboard shows last 5 run totals as a simple trend
+- [ ] All existing dashboard tests updated; new tests cover new sections
+
+---
+
+### ILS-013 — Config validation on startup
+
+**Status:** OPEN
+**Priority:** LOW
+
+**Problem:** Invalid or missing keys in config/settings.yaml cause
+cryptic KeyError failures deep in the pipeline rather than a clear
+startup error.
+
+**Acceptance criteria:**
+- [ ] On startup, validate config/settings.yaml against a schema
+      (required keys, correct types, value ranges)
+- [ ] Missing required key → clear error message + abort before any
+      API calls
+- [ ] Unknown key → warning (not abort — forward compatibility)
+- [ ] Validation runs as part of startup_check.py
+- [ ] Tests cover: valid config, missing required key, wrong type,
+      unknown key
+
+---
+
+## Ticket status
+
+| Ticket | Title | Status |
+|---|---|---|
+| ILS-001 | Foundation: scraper pipeline, DB, systemd | DONE |
+| ILS-002 | Claude-based relevance scoring | DONE |
+| ILS-003 | CV Tailor (Analyser Agent) | DONE |
+| ILS-004 | Enrichment Agent | DONE |
+| ILS-005 | Job boards agent (AllJobs + Drushim) | DONE |
+| ILS-006 | Systemd fix: paths and User= removal | DONE |
+| ILS-007 | Test suite (214 tests) | DONE |
+| ILS-008 | Apify partial-failure notification | OPEN |
+| ILS-009 | Notification channel abstraction | OPEN |
+| ILS-010 | Startup check: Apify credit balance warning | OPEN |
+| ILS-011 | Missed-run detection | OPEN |
+| ILS-012 | Dashboard improvements | OPEN |
+| ILS-013 | Config validation on startup | OPEN |
