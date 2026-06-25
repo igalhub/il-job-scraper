@@ -204,7 +204,7 @@ not implemented.
 
 ### ILS-012 — Dashboard improvements
 
-**Status:** OPEN
+**Status:** DONE
 **Priority:** LOW
 
 **Problem:** The `--dashboard` flag produces output, but the exact
@@ -376,7 +376,7 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-009 | Notification channel abstraction | DONE |
 | ILS-010 | Startup check: Apify credit balance warning | DONE |
 | ILS-011 | Missed-run detection | DONE |
-| ILS-012 | Dashboard improvements | OPEN |
+| ILS-012 | Dashboard improvements | DONE |
 | ILS-013 | Config validation on startup | OPEN |
 | ILS-014 | Score only new jobs | OPEN |
 | ILS-015 | README | DONE |
