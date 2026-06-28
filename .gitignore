@@ -13,3 +13,4 @@ config/profile.yaml
 config/cv_templates/*.docx
 analyses/
 new_companies.log
+HANDOFF.md
