@@ -9,6 +9,7 @@ import pytest
 
 from agents.enrichment_agent import (
     apply_seniority,
+    classify_role,
     compute_rank_score,
     deduplicate,
     detect_seniority,
@@ -307,3 +308,51 @@ async def test_run_zero_api_calls_when_all_jobs_exist() -> None:
         await enrichment_run([job], run_id=1, db_path=Path("/dev/null"))
 
     assert mock_score.call_args[0][0] == []
+
+
+# ── ILS-020: Bug fixes from June 17th production logs ─────────────────────
+
+def test_classify_role_devops_engineer() -> None:
+    assert classify_role("Senior DevOps Engineer") == "devops_engineer"
+
+
+def test_classify_role_sre() -> None:
+    assert classify_role("Site Reliability Engineer") == "sre"
+
+
+def test_classify_role_jira_admin() -> None:
+    assert classify_role("Senior Jira Administrator") == "jira_admin"
+
+
+def test_classify_role_returns_empty_for_unrecognized() -> None:
+    assert classify_role("Fullstack Developer") == ""
+
+
+def test_apply_seniority_blocks_senior_devops_without_role_category() -> None:
+    """apply_seniority must filter 'Senior DevOps Engineer' even with empty role_category."""
+    job = make_job(title="Senior DevOps Engineer", role_category="")
+    assert apply_seniority(job) is None
+
+
+def test_apply_seniority_passes_junior_devops_without_role_category() -> None:
+    job = make_job(title="Junior DevOps Engineer", role_category="")
+    result = apply_seniority(job)
+    assert result is not None
+    assert result.seniority == "junior"
+
+
+def test_apply_seniority_sets_role_category_via_classify() -> None:
+    """apply_seniority populates role_category when not pre-set."""
+    job = make_job(title="DevOps Engineer", role_category="")
+    result = apply_seniority(job)
+    assert result is not None
+    assert result.role_category == "devops_engineer"
+
+
+def test_apply_seniority_senior_jira_passes_when_no_role_category() -> None:
+    """Senior Jira Admin must pass: jira_admin allows senior."""
+    job = make_job(title="Senior Jira Administrator", role_category="")
+    result = apply_seniority(job)
+    assert result is not None
+    assert result.role_category == "jira_admin"
+    assert result.seniority == "senior"

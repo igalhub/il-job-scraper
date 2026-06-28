@@ -6,6 +6,7 @@ Filters results client-side by fuzzy company name match (threshold 85%).
 """
 import asyncio
 import logging
+from urllib.parse import urlparse, urlunparse
 
 from thefuzz import fuzz
 
@@ -25,6 +26,17 @@ LINKEDIN_WORK_MODE_MAP = {
     "2": "Remote",
     "3": "Hybrid",
 }
+
+
+def _normalize_linkedin_url(url: str) -> str:
+    """Strip all query parameters from a LinkedIn job URL.
+
+    The Apify actor appends tracking params (position=, refId=, trackingId=) that
+    differ across queries, causing the same job to appear as distinct URLs and fire
+    duplicate Telegram alerts. Normalise to the bare path before dedup and DB write.
+    """
+    parsed = urlparse(url)
+    return urlunparse(parsed._replace(query="", fragment=""))
 
 
 def _parse_linkedin_item(item: dict, company_names: list[str]) -> JobPosting | None:
@@ -53,11 +65,13 @@ def _parse_linkedin_item(item: dict, company_names: list[str]) -> JobPosting | N
     url = item.get("link", item.get("jobUrl", item.get("url", ""))).strip()
     if not url:
         return None
+    url = _normalize_linkedin_url(url)
 
     location = item.get("location", item.get("jobLocation", "")).strip()
 
-    # Actor does not expose work mode directly in search results; enrich from description
-    work_mode = "Unknown"
+    # Actor returns workplaceType: "1"=On-site, "2"=Remote, "3"=Hybrid
+    workplace_type = str(item.get("workplaceType", item.get("workType", ""))).strip()
+    work_mode = LINKEDIN_WORK_MODE_MAP.get(workplace_type, "Unknown")
 
     # Actor uses 'descriptionText' for plain-text description
     description = item.get("descriptionText", item.get("description", ""))[:2000]
