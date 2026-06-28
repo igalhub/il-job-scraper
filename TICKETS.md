@@ -1,7 +1,7 @@
 # TICKETS — IL Job Scraper
 
 This file tracks completed work and planned improvements.
-All 279 tests must pass before any ticket is marked DONE.
+All 280 tests must pass before any ticket is marked DONE.
 
 Change process: `git checkout -b feature/<name>` → implement + tests →
 `pytest tests/ -v --tb=short` → merge to main → update CLAUDE.md if needed.
