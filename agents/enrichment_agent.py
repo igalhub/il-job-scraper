@@ -150,6 +150,22 @@ def resolve_geo(job: JobPosting) -> JobPosting:
 
 # ── Step 3: Seniority detection & filter ─────────────────────────────────
 
+def classify_role(title: str) -> str:
+    """Match a job title against role keyword lists from roles.yaml.
+
+    Returns the matching role_category key (e.g. "devops_engineer") or "" if none
+    match. Used to populate role_category before seniority filtering when the field
+    was not set by the upstream scraper.
+    """
+    roles_cfg = load_roles().get("roles", {})
+    title_lower = title.lower()
+    for role_key, role_data in roles_cfg.items():
+        for kw in role_data.get("keywords", []):
+            if kw.lower() in title_lower:
+                return role_key
+    return ""
+
+
 def detect_seniority(title: str, description: str) -> str:
     text = f"{title} {description[:300]}".lower()
     junior_signals = ["junior", "associate", "entry level", "0-2 years", "1-2 years", "graduate"]
@@ -177,8 +193,9 @@ def seniority_passes(role_category: str, seniority: str) -> bool:
 
 def apply_seniority(job: JobPosting) -> JobPosting | None:
     seniority = detect_seniority(job.title, job.raw_description)
-    job = job.model_copy(update={"seniority": seniority})
-    if job.role_category and not seniority_passes(job.role_category, seniority):
+    role_category = job.role_category or classify_role(job.title)
+    job = job.model_copy(update={"seniority": seniority, "role_category": role_category})
+    if role_category and not seniority_passes(role_category, seniority):
         return None
     return job
 
