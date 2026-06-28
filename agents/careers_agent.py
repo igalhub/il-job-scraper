@@ -140,7 +140,7 @@ def _extract_jobs_from_markdown(markdown: str, company_name: str, base_url: str)
     return jobs[:50]
 
 
-async def _scrape_one(company: dict, timeout: int) -> list[JobPosting]:
+async def _scrape_one(company: dict, timeout: int, dry_run: bool = False) -> list[JobPosting]:
     name = company["name"]
     url = company.get("careers_url", "")
     if not url:
@@ -195,15 +195,18 @@ async def _scrape_one(company: dict, timeout: int) -> list[JobPosting]:
             log_scrape_error("careers_agent", name, e)
 
     # All strategies failed
-    failures = increment_company_failures(name)
-    logger.error(
-        "[careers] All strategies failed for %s (failures: %d)",
-        name, failures,
-    )
+    if dry_run:
+        logger.info("[careers] DRY RUN — skipping increment_company_failures for %s", name)
+    else:
+        failures = increment_company_failures(name)
+        logger.error(
+            "[careers] All strategies failed for %s (failures: %d)",
+            name, failures,
+        )
     return []
 
 
-async def run(companies: list[dict], timeout: int = 30) -> list[JobPosting]:
+async def run(companies: list[dict], timeout: int = 30, dry_run: bool = False) -> list[JobPosting]:
     """
     Scrape all active non-linkedin_only companies concurrently (semaphore=5).
     One company failure never stops the pipeline.
@@ -214,7 +217,7 @@ async def run(companies: list[dict], timeout: int = 30) -> list[JobPosting]:
     async def _bounded(company: dict) -> list[JobPosting]:
         async with _sem:
             try:
-                result = await _scrape_one(company, timeout=timeout)
+                result = await _scrape_one(company, timeout=timeout, dry_run=dry_run)
                 await asyncio.sleep(random.uniform(2.0, 3.0))
                 return result
             except Exception as e:

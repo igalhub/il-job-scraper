@@ -67,14 +67,14 @@ def test_cleanup_runs() -> None:
 
 
 def test_telegram_test_ok() -> None:
-    with patch("asyncio.run", return_value=True):
+    with patch("notifications.router.send_test_ping", new_callable=AsyncMock, return_value=True):
         result = runner.invoke(app, ["telegram", "--test"])
     assert result.exit_code == 0
     assert "OK" in result.output
 
 
 def test_telegram_test_fail() -> None:
-    with patch("asyncio.run", return_value=False):
+    with patch("notifications.router.send_test_ping", new_callable=AsyncMock, return_value=False):
         result = runner.invoke(app, ["telegram", "--test"])
     assert result.exit_code == 0
     assert "FAIL" in result.output
@@ -109,7 +109,7 @@ def test_tailor_job_id_not_found_exits_cleanly() -> None:
 def test_tailor_open_flag_calls_xdg_open() -> None:
     """--open flag → subprocess.Popen called with xdg-open after generation"""
     fake_path = Path("analyses/job_42_Acme_DevOps.docx")
-    with patch("asyncio.run", return_value=fake_path), \
+    with patch("agents.analyser_agent.run", new_callable=AsyncMock, return_value=fake_path), \
          patch("subprocess.Popen") as mock_popen:
         result = runner.invoke(app, ["tailor", "--job-id", "42", "--open"])
     assert result.exit_code == 0
@@ -120,7 +120,7 @@ def test_tailor_open_flag_calls_xdg_open() -> None:
 def test_tailor_open_flag_filenotfounderror_warns() -> None:
     """--open flag: xdg-open absent → warning printed to stderr, exit code still 0"""
     fake_path = Path("analyses/job_42_Acme_DevOps.docx")
-    with patch("asyncio.run", return_value=fake_path), \
+    with patch("agents.analyser_agent.run", new_callable=AsyncMock, return_value=fake_path), \
          patch("subprocess.Popen", side_effect=FileNotFoundError("xdg-open not found")):
         result = runner.invoke(app, ["tailor", "--job-id", "42", "--open"])
     assert result.exit_code == 0
