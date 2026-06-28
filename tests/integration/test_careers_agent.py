@@ -213,3 +213,24 @@ def test_anchor_title_falls_back_to_first_child() -> None:
     )
     anchor = soup.find("a")
     assert _anchor_title(anchor) == "Platform Engineer"
+
+
+# ── dry-run guard ─────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_dry_run_skips_increment_company_failures(monkeypatch: pytest.MonkeyPatch) -> None:
+    """dry_run=True → increment_company_failures NOT called when all strategies fail."""
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    respx.get("https://broken.co/careers").mock(return_value=httpx.Response(503, text="error"))
+
+    with patch("agents.careers_agent.scrape_with_playwright",
+               new_callable=AsyncMock, return_value=""), \
+         patch("agents.careers_agent.increment_company_failures") as mock_inc:
+        jobs = await careers_run(
+            [{"name": "BrokenCo", "careers_url": "https://broken.co/careers", "scraper": "full"}],
+            timeout=5,
+            dry_run=True,
+        )
+    assert jobs == []
+    mock_inc.assert_not_called()

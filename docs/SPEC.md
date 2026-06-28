@@ -1,45 +1,67 @@
-# IL Job Scraper — Living Spec
-
-IL Job Scraper is a fully autonomous, multi-agent job intelligence system that scrapes Israeli
-Hi-Tech companies, LinkedIn, and Israeli job boards on a three-times-weekly schedule for open
-positions matching a defined set of target roles. The system is fully built and deployed.
-This document is the living specification.
-
-**Version history**
-- v6.23: External brief retired — `docs/SPEC.md` is now the single source of truth. Section 12 test stubs synced: 8 new test_telegram.py stubs (send_tailor_complete + HTML escaping) + 2 new test_cli.py stubs (--open flag). No code changes.
-- v6.22: QA-gate regression + coverage tests. HTML injection fixes in `send_tailor_complete` (title/company/filename/url/output_path escaped). Falsy-zero score fix. `FileNotFoundError` guard on xdg-open. 8 new tests (test_telegram.py + test_cli.py). Test count 206 → 214.
-- v6.21: Telegram completion notification + `--open` flag added to CV Tailor. `send_tailor_complete()` in `notifications/telegram.py`. Step 8 added to `analyser_agent.run()`. `--open` flag calls `xdg-open` (non-blocking). 2 new tests (test_telegram.py + test_cli.py). Test count 204 → 206.
-- v6.17: Section 5.6 Analyser Agent added (Job Fit Analyser + CV Tailor). `agents/analyser_agent.py`, `config/profile.yaml.example`, `config/cv_templates/README.md` created. `python-docx>=1.1` added. `tailor` CLI command added. `.gitignore` updated. 2 new test_cli tests. Test count 202 → 204.
-- v6.11: Section 12 test count updated — 197 → 202 (added 5 specced-but-missing tests: test_jira_admin_mid_discarded, test_rank_score_central_boost, test_rank_score_recency_decay, test_run_record_includes_cost_estimate, test_run_record_includes_expired_count).
-- v6.10: Section 12 test count updated — 193 → 197 (added test_startup.py, 4 tests).
-- v6.9: Section 2.3 file tree updated — added `docs/SPEC.md` entry (was missing from external brief; already present in repo).
-- v6.8: Section 3.4, Section 11, and Section 17 paths corrected — `igalhub` → `igalv` (Linux user vs GitHub org confusion).
-- v6.7: Section 14 rule 21 ⚠ code-fix note removed — haiku→claude key rename was already done in commit 3123f58.
-- v6.6: Section 14 rule 16 wording updated — "scoring system prompt (SCORING_SYSTEM_PROMPT in enrichment_agent.py)".
-- v6.5: Section 14 cost-estimate rule updated — "claude" key documented as standard, ⚠ code-fix note added.
-- v6.4: Section 12 header updated to v6.3 reference. Section 19 step 11 corrected — igalv is hardcoded, no replacement needed unless deploying on a different machine.
-- v6.3: Section 0.5 stale v5.4 reference removed. `job_boards_agent.py` comment corrected. Quick Start step numbering fixed.
-- v6.2: Diagram AllJobs/Drushim v1.1 labels removed. `.env MAX_LINKEDIN_RESULTS_PER_QUERY` fixed to 50. Cost model corrected to 50-result basis ($4.80/mo Apify). `test_startup.py` marked pending. Fixtures list synced with reality. `scoring_max_tokens` key name corrected. Footer cleaned up.
-- v6.1: Section 0 replaced with Change Process. AllJobs/Drushim reinstated in v1 scope. `max_tokens` fixed to 1024. LinkedIn `maxResults` aligned to 50 everywhere. Apify Actor schema fixed (`searchUrls`→`urls`). New test files: `test_telegram.py`, `test_startup.py`, `test_linkedin_agent.py`.
-- v5.8 and earlier: see git log.
+# IL Job Scraper — Living Spec v6.27
+> **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
+> Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
+> v6.27 changes: RuntimeWarning mock leaks fixed in test_cli.py (send_test_ping + analyser_agent.run patched at import boundary instead of asyncio.run). dry_run guard added to careers_agent._scrape_one — skips increment_company_failures when dry_run=True to prevent operational mutations during test runs. 1 regression test added. Test count 279→280.
+> v6.26 changes: Test count 214→279 (255→279, 24 new regression tests for P0/P1 fixes). P2 triple-run documented — Persistent=true catch-up behaviour, no code change, tracked in TICKETS.md.
+> v6.25 changes: P0 — LinkedIn URL normalisation (_normalize_linkedin_url strips query params before dedup/DB write). P0 — Seniority filter root cause fixed (classify_role() added; role_category was always empty so filter was never applied). P0 — Careers page title extraction fixed (_anchor_title(), _NAV_PHRASES blocklist, _MAX_TITLE_LEN=120). P1 — Datetime timezone crash guarded. P1 — Work mode mapping fixed (LINKEDIN_WORK_MODE_MAP reads workplaceType from actor response). Test count 255→279 (24 new regression tests).
+> v6.24 changes: Section 0.4 — spec update rule strengthened: docs/SPEC.md updated in same commit as code, never diverge. Specific update checklist added.
+> v6.23 changes: Section 12 — 9 new test_telegram.py stubs added (tailor completion + HTML escaping). 2 new test_cli.py stubs added (--open flag). Changelog starting count corrected 204→206.
+> v6.22 changes: QA-gate regression + coverage tests. HTML injection fixes in send_tailor_complete (title/company/filename/url/output_path escaped). Falsy-zero score fix. FileNotFoundError guard on xdg-open. 8 new tests (test_telegram.py + test_cli.py). Test count 206→214.
+> v6.21 changes: Section 5.6 — Telegram completion notification added (format with job title, filename, regenerate command, open command). --open flag added (xdg-open in LibreOffice). Section 7 CLI updated with --open examples.
+> v6.20 changes: test_cli.py 10→12 tests in file tree + structure block. Overall count 202→204 (as of v6.17). Spec header simplified to (12 tests) — tailor tests confirmed in CI. --base flag example added to Section 7 CLI. Appendix A Phase 25 updated to 204+.
+> v6.19 changes: Section 5.6 docx-js→python-docx (no Node dependency). Section 0.3 cross-reference fixed (Section 15→Appendix A). Appendix A Phase 23/25 stale counts updated.
+> v6.18 changes: Section 2.3 analyser_agent.py added to agents/ file tree. Section 12 test_cli.py header updated (5→7 specced, 5→3 undocumented; 10 in CI unchanged — tailor tests are spec-first).
+> v6.17 changes: Job Fit Analyser + CV Tailor added as v1.0 feature (agents/analyser_agent.py). profile.yaml, cv_templates/, analyses/ added to .gitignore. Template recommendation flow specced. Styling constants extracted from actual .docx files.
+> v6.16 changes: Section 2.3 fixtures tree — sample_alljobs.html and sample_drushim.html added (both exist on disk, already marked ✓ in Section 12).
+> v6.15 changes: test_geo.py spec header 12→13 (13 stubs listed below it).
+> v6.14 changes: Section 12 spec headers aligned with function counts — test_enrichment.py 16→18, test_linkedin_agent.py 8→9, test_cli.py annotated (5 specced, 10 in CI).
+> v6.13 changes: README.md removed from Section 2.3 tree (not on disk). test_cli.py count 5→10 in Section 12 structure + spec header. Section 2.3 fixture lines annotated # ⚠ deferred. Section 18 Dockerfile python:3.11-slim→3.12-slim.
+> v6.12 changes: Section 12 pending items closed — test_startup.py written (4 tests, commit 302ab1f), sample_comeet.html deleted (commit e41bd61), 3 missing fixtures reclassified as deferred. Section 2.3 file tree corrections (test counts, pyproject.toml). Section 3.1 Python 3.12. Section 12 structure + spec header updated.
+> v6.11 changes: Section 12 header updated to 202 tests / v6.11. sample_comeet.html deleted (Comeet removed). Missing fixtures created only where referenced by existing tests.
+> v6.9 changes: Section 2.3 file tree — docs/SPEC.md entry added.
+> v6.8 changes: Section 11 systemd service + Section 3.4 MCP config + Section 17 ExecStartPost — igalhub (GitHub username) → igalv (Linux system user) in all filesystem paths and User= directives. GitHub remote URLs unchanged.
+> v6.7 changes: Section 14 rule 21 — stale ⚠ Code fix note removed (_estimate_cost() haiku→claude fix already done in commit 3123f58).
+> v6.6 changes: prompt caching rule updated to reference SCORING_SYSTEM_PROMPT in enrichment_agent.py — matches docs/SPEC.md wording exactly.
+> v6.5 changes: Haiku→Sonnet in diagram, DB schema JSON key ("haiku"→"claude"), cost estimate impl rule, token cost note. Code change required: orchestrator.py _estimate_cost() must return {"apify": ..., "claude": ..., "total": ...} — "claude" key is model-agnostic and survives future haiku/sonnet swaps.
+> v6.4 changes: Test count header updated to v6.3 reference. systemd edit instruction corrected — igalv is hardcoded, no replacement needed unless deploying on different machine.
+> v6.3 changes: Section 0.5 stale v5.4 reference removed. job_boards_agent.py comment corrected. Quick Start step numbering fixed (6a→6, renumbered to 11 steps).
+> v6.2 changes: Diagram AllJobs/Drushim v1.1 labels removed. .env MAX_LINKEDIN_RESULTS_PER_QUERY fixed to 50. Cost model corrected to 50-result basis ($4.80/mo Apify). Quick Start stale note removed. systemd Description fixed to three-times-weekly + ExecStartPost backup added. test_startup.py marked pending. Fixtures list synced with reality. scoring_max_tokens key name corrected. Footer cleaned up.
+> v6.1 changes: Section 0 replaced with Change Process. AllJobs/Drushim reinstated in v1 scope. max_tokens fixed to 1024 (authoritative from settings.yaml). LinkedIn maxResults aligned to 50 everywhere. Apify Actor schema fixed (searchUrls→urls). Test counts dropped, filename corrected. Section 0.3 labelled as completed. Section 15 archived. GitHub repo URL added throughout. New test files: test_telegram.py, test_startup.py, test_linkedin_agent.py (fully specced). Coverage targets added. Runner commands added.
+> Changes from v5.8: Schedule Sun/Tue/Thu. LinkedIn 50 results. Sonnet 4.6 for scoring. Multinational exclude list added. Seniority filter kept hard. AllJobs/Drushim deferred to v1.1. Late-run Telegram alert added.
+> Changes from v5.7: LinkedIn results cap reverted to 25 per query (top 25 by LinkedIn relevance ranking). Cost back to ~$1.60/month.
+> Changes from v5.6: LinkedIn promoted to primary source. Source priority reordered (LinkedIn first). LinkedIn results cap raised from 25 to 100 per query. Deduplication priority updated. Cost recalculated.
+> Changes from v5.5: Comeet replaced by Greenhouse (free JSON API, no auth, covers more Israeli Hi-Tech companies). Lever added as secondary ATS source. Comeet removed from all sections.
+> Changes from v5.4: Apify Actor corrected to curious_coder/linkedin-jobs-scraper. URL-based input strategy replaces geoid filter (known bug). LinkedIn search URLs specified per role. Cost updated to $1.60/month.
+> Changes from v5.3: Auto-approval mode added (.claude/settings.json allowlist). Cost-incurring commands kept on deny list. Phase 1 pre-flight creates settings.json automatically.
+> Changes from v5.2: GitHub credential reuse specified (DevOps-Study-Hub). gh CLI repo creation added. Pre-flight simplified — no manual git init needed. Claude Code native gh workflow documented.
+> Changes from v5.1: Multi-role team added (PM / Programmer / Tester). Git branching workflow added. GitHub push workflow added. Pre-flight git setup section added.
+> Changes from v5.0: Final proofread — stale 'daily' references fixed, 'Daily Digest' renamed to 'Run Digest', Playwright comment clarified, build order numbering verified sequential.
+> Changes from v4.1: Discovery Agent removed from v1 (simplified). Working style instructions added. TDD pytest directive added. SQLite MCP added. Backup command added. Containerization spec added for v2. Additional v2/v3 agents documented.
 
 ---
 
-## 0. Change Process
+# 🎯 MASTER PROMPT FOR CLAUDE CODE
 
-The project is fully built and deployed. This section defines how to handle ongoing work: bug
-fixes, enhancements, and new features.
+**IL Job Scraper** is a fully autonomous, multi-agent job intelligence system that scrapes Israeli Hi-Tech companies, LinkedIn, and Israeli job boards on a three-times-weekly schedule for open positions matching a defined set of target roles. The system is fully built and deployed. This document is the living specification.
+
+---
+
+## 0. CHANGE PROCESS
+
+The project is fully built and deployed. This section defines how to handle ongoing work: bug fixes, enhancements, and new features.
 
 ### 0.1 For any change to the codebase
 
-1. Create a feature branch: `git checkout -b feature/<short-name>`
-   or `fix/<short-name>` for bug fixes
+```
+1. Create a feature branch:  git checkout -b feature/<short-name>
+                              or fix/<short-name> for bug fixes
 2. Make changes + write/update tests
-3. Run: `pytest tests/ -v --tb=short` (all must pass)
-4. Commit: `git add -p && git commit -m "<type>(<scope>): <summary>"`
-5. Merge: `git checkout main && git merge --no-ff feature/<short-name>`
-6. Push: `git push origin main`
-7. Update this spec if the change affects architecture, config, or behaviour
+3. Run: pytest tests/ -v --tb=short  (all must pass)
+4. Commit:  git add -p && git commit -m "<type>(<scope>): <summary>"
+5. Merge:   git checkout main && git merge --no-ff feature/<short-name>
+6. Push:    git push origin main
+7. Update this brief if the change affects architecture, config, or behaviour
+```
 
 ### 0.2 Commit message format
 
@@ -53,58 +75,53 @@ Types: `feat` `fix` `test` `chore` `refactor` `docs`
 
 ### 0.3 GitHub repository
 
-```
-Remote: git@github.com:igalhub/il-job-scraper.git
-Branch: main (single long-lived branch + short-lived feature/fix branches)
-```
+Remote: `git@github.com:igalhub/il-job-scraper.git`
+Branch: `main` (single long-lived branch + short-lived feature/fix branches)
 
-Initial setup is complete. The repo exists, systemd is deployed, and all 25 build phases are
-done. The original pre-flight setup steps are archived in Appendix A.
+**Initial setup is complete.** The repo exists, systemd is deployed, and all 25 build phases are done. The original pre-flight setup steps are archived in Appendix A: Build History.
 
 ### 0.4 Updating this spec
 
-When a code change affects anything documented here — architecture, config values, CLI commands,
-agent behaviour, test counts — update the relevant section of this spec in the same session.
-The spec is the living truth of the system.
+After any change that affects architecture, file structure, CLI, agent behaviour, test counts, or config — update `docs/SPEC.md` in the same commit. The spec is the source of truth. Never let code and spec diverge.
+
+Specifically, always update:
+- **Test counts** — file tree (Section 2.3), structure block (Section 12), overall header (Section 12), per-file spec headers (Section 12)
+- **File structure** — Section 2.3 when files are added or removed
+- **Agent behaviour** — Section 5.x when logic changes
+- **CLI commands** — Section 7 when flags or commands are added
+- **Test stubs** — Section 12 when new tests are written
+- **Changelog** — one-line entry at the top of the version list
+
+Commit message format for spec-only updates: `docs(spec): <what changed>`
 
 ### 0.5 Auto-approval settings
 
 `.claude/settings.json` controls what Claude Code runs autonomously. Summary:
-
-- **Auto-approved:** git, uv, pytest, playwright install, dry runs, verify-*, telegram --test,
-  dashboard, stats, backup, cleanup, npx
+- **Auto-approved:** git, uv, pytest, playwright install, dry runs, verify-*, telegram --test, dashboard, stats, backup, cleanup, npx
 - **Pause for confirmation:** `python main.py run` (costs money), `sudo systemctl` commands
-- **Hard-denied:** `rm -rf *`, global pip/npm installs, curl|bash pipes
+- **Hard-denied:** `rm -rf *`, global pip/npm installs, `curl|bash` pipes
 
-`.env` must never be committed. Verify with `git status` before every `git add`.
-
+**`.env` must never be committed.** Verify with `git status` before every `git add`.
 ---
 
-## 1. Product Requirements Document (PRD)
+## 1. PRODUCT REQUIREMENTS DOCUMENT (PRD)
 
 ### 1.1 Problem Statement
-
-A job seeker targeting the Israeli Hi-Tech market must manually check dozens of company career
-pages, LinkedIn, and local job boards multiple times a week. This takes 2–3 hours/day and misses
-opportunities posted between checks. This system replaces that entirely with a fully automated
-three-times-weekly pipeline.
+A job seeker targeting the Israeli Hi-Tech market must manually check dozens of company career pages, LinkedIn, and local job boards multiple times a week. This takes 2–3 hours/day and misses opportunities posted between checks. This system replaces that entirely with a fully automated three-times-weekly pipeline.
 
 ### 1.2 Goals
-
-- Scrape 50+ Israeli Hi-Tech companies career pages as a supplementary source
-- Scrape LinkedIn as the primary source — broad Israel-wide queries, 50 results per role (top 50
-  by LinkedIn relevance ranking), no company filter
-- Scrape AllJobs.co.il, Drushim.co.il, Greenhouse, and Lever for target roles
-- Filter by geolocation: Israel only — tag each job as In Office, Hybrid, or Remote
-- Prioritise central Israel locations in dashboard ranking
+- Scrape **50+ Israeli Hi-Tech companies** career pages as a supplementary source
+- Scrape **LinkedIn** as the primary source — broad Israel-wide queries, 50 results per role (top 50 by LinkedIn relevance ranking), no company filter
+- Scrape **AllJobs.co.il**, **Drushim.co.il**, **Greenhouse**, and **Lever** for target roles
+- Filter by geolocation: **Israel only** — tag each job as `In Office`, `Hybrid`, or `Remote`
+- Prioritise **central Israel** locations in dashboard ranking
 - Deduplicate across all sources, score by relevance, and store results
 - Track application status per job (New → Applied → Interviewing → Offer / Rejected)
-- Surface new postings via a Rich terminal dashboard
-- Send Telegram notifications — instant alert for score ≥ 0.7, digest at end of each run
-- Run three times a week: Sunday, Tuesday and Thursday at 08:00
+- Surface new postings via a **Rich terminal dashboard**
+- Send **Telegram notifications** — instant alert for score ≥ 0.7, digest at end of each run
+- Run **three times a week: Sunday, Tuesday and Thursday at 08:00**
 
 ### 1.3 Non-Goals (v1 — explicitly out of scope; see Section 18 for v2/v3 roadmap)
-
 - Company auto-discovery (v2) — add companies manually via `python main.py add-company`
 - Outreach agent or LinkedIn contact scraping (v2)
 - CV / resume parsing or matching (v2)
@@ -222,7 +239,6 @@ roles:
 ```
 
 ### 1.5 Seniority Detection Logic
-
 The enrichment agent detects seniority from job titles and descriptions:
 
 ```
@@ -232,15 +248,11 @@ senior signals  → "senior", "sr.", "lead", "principal", "staff", "5+ years", "
 ```
 
 Filtering rules per role category:
-
 - `jira_admin` → keep Senior only; discard Junior and Mid
 - `devops_engineer`, `sre`, `junior_platform_engineer`, `release_engineer` → keep Junior and Mid; discard Senior
 - `cloud_support`, `it_operations`, `technical_support` → keep all seniority levels
 
-### 1.6 Target Companies — Seed List
-
-Add new companies via `python main.py add-company`.
-
+### 1.6 Target Companies — Seed List (add new companies via `python main.py add-company`)
 ```
 monday.com, Wix, Fiverr, Check Point, CyberArk, Amdocs, Imperva,
 SentinelOne, Cloudinary, WalkMe, SimilarWeb, Payoneer, eToro,
@@ -251,9 +263,7 @@ Transmit Security, Lightricks, Innovid, Sisense, Wiz, Kaltura,
 Perion, Allot, Cellebrite, AudioCodes, Synamedia
 ```
 
-Companies using Workday/Greenhouse/Lever ATS that resist direct scraping — tag in
-`companies.yaml` as `scraper: linkedin_only`:
-
+Companies using Workday/Greenhouse/Lever ATS that resist direct scraping — tag in companies.yaml as `scraper: linkedin_only`:
 ```
 Check Point, CyberArk, Amdocs, NICE Systems, Akamai Israel
 ```
@@ -261,7 +271,7 @@ Check Point, CyberArk, Amdocs, NICE Systems, Akamai Israel
 ### 1.7 Job Sources — v1 Scope
 
 | Source | Scraper strategy | Fallback |
-|--------|-----------------|---------|
+|---|---|---|
 | Company careers pages | Playwright (primary) → httpx+BS4 | Firecrawl MCP (optional) → skip |
 | LinkedIn | Apify Actor (8 role queries, Israel-wide) | Retry once → skip query |
 | AllJobs.co.il | httpx + BeautifulSoup | Playwright → skip |
@@ -269,15 +279,11 @@ Check Point, CyberArk, Amdocs, NICE Systems, Akamai Israel
 | Greenhouse | httpx + JSON parse (no HTML parsing needed) | Skip + log |
 | Lever | httpx + JSON parse | Skip + log |
 
-**Comeet removed:** Comeet subdomain URLs are not publicly accessible. Replaced by Greenhouse
-and Lever.
+**Comeet removed:** Comeet subdomain URLs are not publicly accessible. Replaced by Greenhouse and Lever.
 
-**LinkedIn query strategy:** Query by role keyword across all of Israel (8 queries total — one
-per role category), then filter results by company name against the company list. This replaces
-per-company querying (which would be 400 queries/day) and reduces Apify cost by ~98%.
+**LinkedIn query strategy:** Query by role keyword across all of Israel (8 queries total — one per role category), then filter results by company name against the company list. This replaces per-company querying (which would be 400 queries/day) and reduces Apify cost by ~98%.
 
 ### 1.8 Success Metrics
-
 - < 5% missed postings vs manual check (weekly spot-check)
 - LinkedIn results constitute the majority of total jobs found per run
 - < 5 min full pipeline runtime for 50 companies across all sources
@@ -289,7 +295,7 @@ per-company querying (which would be 400 queries/day) and reduces Apify cost by 
 
 ---
 
-## 2. System Architecture
+## 2. SYSTEM ARCHITECTURE
 
 ### 2.1 High-Level Design
 
@@ -302,12 +308,14 @@ per-company querying (which would be 400 queries/day) and reduces Apify cost by 
         │              │                │
 ┌───────▼──────┐ ┌─────▼──────┐ ┌──────▼──────────┐
 │ CAREERS      │ │ LINKEDIN   │ │ ATS AGENT       │
+
 │ AGENT        │ │ AGENT      │ │ (Sub-Agent 3)   │
 │ (Sub-Agent 1)│ │(Sub-Agent 2│ │                 │
 │ Playwright   │ │ Apify MCP  │ │ Greenhouse      │
 │ → httpx+BS4  │ │ 8 queries  │ │ Lever           │
 │ → Firecrawl* │ │ Israel-wide│ │ AllJobs         │
 │ → skip       │ │            │ │ Drushim         │
+│              │ │            │ │                 │
 └───────┬──────┘ └─────┬──────┘ └──────┬──────────┘
         │              │               │
         └──────────────┼───────────────┘
@@ -365,29 +373,28 @@ GREENHOUSE / LEVER
 ```
 
 ### 2.3 File Structure
-
 ```
 il-job-scraper/
 ├── main.py                        # Entry point + CLI (Typer)
 ├── config/
 │   ├── companies.yaml             # Company list (seed + manually added)
 │   ├── roles.yaml                 # Role categories, keywords, seniority rules
-│   ├── linkedin_urls.yaml         # Verified LinkedIn search URLs per role (URL-based, not geoid)
-│   ├── settings.yaml              # Schedule, Telegram, geo, limits
-│   ├── profile.yaml               # Candidate background profile (gitignored — local only)
-│   ├── profile.yaml.example       # Committed placeholder — copy and fill in
-│   └── cv_templates/              # gitignored — local only
-│       ├── README.md              # Committed: naming convention + setup instructions
-│       ├── devops.docx            # DevOps CV template (local, not committed)
-│       ├── nvidia.docx            # NVIDIA DevOps CV template (local, not committed)
-│       └── infosystems.docx       # InfoSystems CV template (local, not committed)
+│   ├── linkedin_urls.yaml             # Verified LinkedIn search URLs per role (URL-based, not geoid)
+│   ├── profile.yaml                   # Your background profile (gitignored — local only)
+│   ├── profile.yaml.example           # Committed placeholder — fill in and rename
+│   ├── cv_templates/                  # gitignored — local only
+│   │   ├── README.md                  # Committed: naming convention + setup instructions
+│   │   ├── devops.docx                # Your DevOps CV template (local, not committed)
+│   │   ├── nvidia.docx                # Your NVIDIA DevOps CV template (local, not committed)
+│   │   └── infosystems.docx           # Your InfoSystems CV template (local, not committed)
+│   └── settings.yaml             # Schedule, Telegram, geo, limits
 ├── agents/
 │   ├── orchestrator.py            # Coordinates all agents via asyncio
 │   ├── careers_agent.py           # Sub-Agent 1: careers pages
 │   ├── linkedin_agent.py          # Sub-Agent 2: LinkedIn via Apify
 │   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever + AllJobs + Drushim
 │   ├── enrichment_agent.py        # Sub-Agent 4: dedup, geo, seniority, score
-│   └── analyser_agent.py          # On-demand: job fit analysis + CV tailor (not scheduled)
+│   └── analyser_agent.py             # On-demand: job fit analysis + CV tailor
 ├── mcp/
 │   ├── apify_client.py            # Apify MCP wrapper
 │   └── firecrawl.py               # Firecrawl MCP wrapper
@@ -405,8 +412,6 @@ il-job-scraper/
 │   └── telegram.py                # Telegram Bot API
 ├── ui/
 │   └── dashboard.py               # Rich terminal dashboard
-├── docs/
-│   └── SPEC.md                    # This file — living spec
 ├── tests/
 │   ├── unit/
 │   │   ├── test_seniority_filter.py
@@ -417,54 +422,51 @@ il-job-scraper/
 │   │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
 │   │   └── test_cli.py                # 14 tests
 │   ├── integration/
-│   │   ├── test_careers_agent.py
+│   │   ├── test_careers_agent.py      #  9 tests
 │   │   ├── test_linkedin_agent.py
 │   │   ├── test_job_boards_scrapers.py
-│   │   └── test_orchestrator.py       # 8 tests
+│   │   └── test_orchestrator.py       #  8 tests
 │   └── fixtures/
-│       ├── sample_greenhouse_response.json   # exists ✓
-│       ├── sample_lever_response.json        # exists ✓
-│       ├── sample_alljobs.html               # exists ✓
-│       ├── sample_drushim.html               # exists ✓
-│       ├── sample_linkedin_results.json      # ⚠ missing — create when test that loads it is written
-│       ├── sample_careers_page.html          # ⚠ missing — create when test that loads it is written
-│       └── sample_companies.yaml             # ⚠ missing — create when test that loads it is written
+│       ├── sample_greenhouse_response.json
+│       ├── sample_lever_response.json
+│       ├── sample_alljobs.html
+│       ├── sample_drushim.html
+│       ├── sample_linkedin_results.json   # ⚠ deferred
+│       ├── sample_careers_page.html   # ⚠ deferred
+│       └── sample_companies.yaml   # ⚠ deferred
 ├── systemd/
 │   ├── il-job-scraper.service
 │   └── il-job-scraper.timer
+├── docs/
+│   └── SPEC.md                        # Living specification (this document)
 ├── pyproject.toml
-└── .env.example
+├── .env.example
 ```
 
 ---
 
-## 3. Technology Stack
+## 3. TECHNOLOGY STACK
 
 ### 3.1 Core
-
-- Python 3.12
-- uv — package manager
-- asyncio — concurrent agent execution
+- **Python 3.12**
+- **uv** — package manager
+- **asyncio** — concurrent agent execution
 
 ### 3.2 MCP Servers
 
 | MCP | Purpose | Install | Required? |
-|-----|---------|---------|-----------|
+|---|---|---|---|
 | Apify MCP | LinkedIn Jobs Actor (`curious_coder/linkedin-jobs-scraper`) | `npx @apify/actors-mcp-server` | Yes |
 | Firecrawl MCP | Optional fallback for blocked careers pages | `npx firecrawl-mcp` | Optional |
 | SQLite MCP | Query the IL Job Scraper DB in natural language from Claude chat | `npx @modelcontextprotocol/server-sqlite` | Optional |
 
-**SQLite MCP usage:** Once installed, point it at `~/il-job-scraper/data/il-job-scraper.db`.
-You can then ask Claude questions directly in chat:
-
+**SQLite MCP usage:** Once installed, point it at `~/il-job-scraper/data/il-job-scraper.db`. You can then ask Claude questions directly in chat:
 - "Which companies posted the most DevOps roles this month?"
 - "Show me all Hybrid jobs in Tel Aviv scored above 0.8"
 - "How many jobs did I apply to vs reject in the last 30 days?"
-
 No SQL knowledge required — Claude translates natural language to queries.
 
 ### 3.3 Python Dependencies
-
 ```
 # Scraping & HTTP
 httpx>=0.27              # Async HTTP for AllJobs, Drushim, Greenhouse, Lever, Telegram
@@ -475,8 +477,10 @@ thefuzz>=0.22            # Fuzzy deduplication + company exclude matching
 fake-useragent>=1.5      # Rotate User-Agent headers (careers pages)
 
 # AI
-anthropic>=0.28          # Claude API — enrichment scoring + CV tailoring
-python-docx>=1.1         # .docx generation for CV tailor output
+anthropic>=0.28          # Claude API — enrichment scoring + CV tailor
+
+# Document generation
+python-docx>=1.1         # CV Tailor .docx output (analyser_agent.py)
 
 # Data & Storage
 sqlite-utils>=3.36
@@ -500,7 +504,6 @@ respx>=0.21
 ```
 
 ### 3.4 MCP Configuration (`~/.config/claude/claude_desktop_config.json`)
-
 ```json
 {
   "mcpServers": {
@@ -524,38 +527,33 @@ respx>=0.21
   }
 }
 ```
-
 Note: Firecrawl and SQLite are optional. System runs fully without them.
 
 ### 3.5 Playwright Setup
-
 After `uv sync`, run once:
-
 ```bash
 playwright install chromium
 playwright install-deps chromium
 ```
-
-Playwright runs locally — no API key, no cost. Used only as fallback when Firecrawl or direct
-httpx fails.
+Playwright runs locally — no API key, no cost. Used only as fallback when Firecrawl or direct httpx fails.
 
 ---
 
-## 4. Database Schema
+## 4. DATABASE SCHEMA
 
 ```sql
 CREATE TABLE companies (
-    id                   INTEGER PRIMARY KEY,
-    name                 TEXT NOT NULL,
-    careers_url          TEXT,
-    linkedin_slug        TEXT,
-    industry             TEXT,
-    size_range           TEXT,
-    scraper              TEXT DEFAULT 'full',   -- 'full' | 'linkedin_only'
-    consecutive_failures INTEGER DEFAULT 0,     -- auto-flip to linkedin_only at 3
-    auto_discovered      BOOLEAN DEFAULT 0,
-    active               BOOLEAN DEFAULT 1,
-    created_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    id                  INTEGER PRIMARY KEY,
+    name                TEXT NOT NULL,
+    careers_url         TEXT,
+    linkedin_slug       TEXT,
+    industry            TEXT,
+    size_range          TEXT,
+    scraper             TEXT DEFAULT 'full',  -- 'full' | 'linkedin_only'
+    consecutive_failures INTEGER DEFAULT 0,   -- auto-flip to linkedin_only at 3
+    auto_discovered     BOOLEAN DEFAULT 0,
+    active              BOOLEAN DEFAULT 1,
+    created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE jobs (
@@ -567,19 +565,19 @@ CREATE TABLE jobs (
     seniority        TEXT,
     location_raw     TEXT,
     city             TEXT,
-    region           TEXT,    -- central | north | south | other
+    region           TEXT,   -- central | north | south | other
     country          TEXT DEFAULT 'Israel',
-    work_mode        TEXT,    -- In Office | Hybrid | Remote | Unknown
+    work_mode        TEXT,   -- In Office | Hybrid | Remote | Unknown
     geo_confirmed    BOOLEAN DEFAULT 0,
     job_url          TEXT UNIQUE,
     source           TEXT,
     posted_date      TEXT,
     scraped_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    last_seen_run_id INTEGER,                   -- for expiry tracking
+    last_seen_run_id INTEGER,                  -- for expiry tracking
     is_new           BOOLEAN DEFAULT 1,
-    active           BOOLEAN DEFAULT 1,         -- set 0 after 3 missed runs
+    active           BOOLEAN DEFAULT 1,        -- set 0 after 3 missed runs
     relevance_score  REAL,
-    rank_score       REAL,                      -- composite: relevance × recency × region
+    rank_score       REAL,                     -- composite: relevance × recency × region
     status           TEXT DEFAULT 'new',
     status_updated   TIMESTAMP,
     raw_description  TEXT
@@ -593,10 +591,11 @@ CREATE TABLE runs (
     jobs_new         INTEGER,
     jobs_expired     INTEGER DEFAULT 0,
     errors           INTEGER,
-    status           TEXT,    -- success | failed | partial
-    estimated_cost   TEXT,    -- JSON: {"apify": 0.08, "claude": 0.002, "total": 0.082}
-    sources_summary  TEXT     -- JSON: {"linkedin": 42, "alljobs": 18}
+    status           TEXT,                     -- success | failed | partial
+    estimated_cost   TEXT,                     -- JSON: {"apify": 0.08, "claude": 0.002, "total": 0.082}
+    sources_summary  TEXT                      -- JSON: {"linkedin": 42, "alljobs": 18}
 );
+
 
 -- v2 placeholders (empty in v1 — forward-compatible schema)
 CREATE TABLE contacts (
@@ -622,96 +621,84 @@ CREATE TABLE outreach_drafts (
 
 ---
 
-## 5. Agent Specifications
+## 5. AGENT SPECIFICATIONS
 
 ### 5.1 Orchestrator (`orchestrator.py`)
-
 **Late-run detection:**
-At startup, compare current time against scheduled run time (08:00). If delay > 60 minutes,
-send Telegram alert before pipeline starts:
-
+At startup, compare current time against scheduled run time (08:00). If delay > 60 minutes, send Telegram alert before pipeline starts:
 ```
 ⚠️ IL Job Scraper — delayed run
 Scheduled: {weekday} 08:00
 Actual: {weekday} {current_time}
 Reason: system was likely offline. Results cover jobs posted since last run.
 ```
-
 This is a non-blocking warning — pipeline continues normally after sending.
 
 **Startup validation (before any scraping):**
-
 ```python
+# Run at startup — fail fast with clear error if anything is missing
 checks = [
-    ("APIFY_TOKEN",         env var present),
-    ("ANTHROPIC_API_KEY",   env var present),
-    ("TELEGRAM_BOT_TOKEN",  env var present),
-    ("TELEGRAM_CHAT_ID",    env var present),
+    ("APIFY_TOKEN", env var present),
+    ("ANTHROPIC_API_KEY", env var present),
+    ("TELEGRAM_BOT_TOKEN", env var present),
+    ("TELEGRAM_CHAT_ID", env var present),
     ("Telegram connectivity", send test message to bot),
-    ("Apify token",          validate via Apify API),
-    ("DB writable",          test INSERT on runs table),
-    ("Playwright",           launch + close one browser page),
+    ("Apify token", validate via Apify API),
+    ("DB writable", test INSERT on runs table),
+    ("Playwright", launch + close one browser page),
 ]
 # Any check fails → print clear error, send Telegram alert if possible, exit(1)
 ```
 
 **Pipeline execution:**
-
-1. Wrap entire pipeline in `try/except Exception`
-2. On unhandled exception → send Telegram alert: `"❌ IL Job Scraper run FAILED\n{exception}\nCheck errors.log"`
-3. Skip careers page scraping for companies with `scraper: linkedin_only`
-4. Run LinkedIn Agent, Careers Agent, and ATS Agent via `asyncio.gather()` — all three run
-   concurrently, but LinkedIn is the primary source and its results take priority in deduplication
-5. Pass all results to Enrichment Agent
-6. Write run record to `runs` table (including `run_id` used for expiry tracking)
-7. Trigger dashboard refresh
-8. Send Telegram digest
+- Wrap entire pipeline in `try/except Exception`
+- On unhandled exception → send Telegram alert: `"❌ IL Job Scraper run FAILED\n{exception}\nCheck errors.log"`
+- Skip careers page scraping for companies with `scraper: linkedin_only`
+- Run LinkedIn Agent, Careers Agent, and ATS Agent via `asyncio.gather()` — all three run concurrently, but LinkedIn is the primary source and its results take priority in deduplication
+- Pass all results to Enrichment Agent
+- Write run record to `runs` table (including `run_id` used for expiry tracking)
+- Trigger dashboard refresh
+- Send Telegram digest
 
 ### 5.2 Careers Agent (`careers_agent.py`)
-
 Scrape each active company's careers page (skipped for `linkedin_only` companies).
 
-Strategy per company (in order):
-
-1. `playwright_scraper.py` → headless Chromium, wait for JS render, extract jobs ← primary
+**Strategy per company (in order):**
+1. `playwright_scraper.py` → headless Chromium, wait for JS render, extract jobs ← **primary**
 2. `httpx + BS4` → fast static fallback if Playwright returns empty
 3. Firecrawl MCP → only if `FIRECRAWL_API_KEY` is set AND both above returned empty
 4. Log failure to `errors.log` → skip → continue
 
-- **Concurrency:** `asyncio.Semaphore(5)` — max 5 companies simultaneously
-- **Playwright pages:** `asyncio.Semaphore(5)` — 30GB RAM confirmed, 5 concurrent pages safe
-- **Rate limiting:** 2–3s random delay between companies
-- **User-Agent:** rotate via `fake-useragent` on every httpx request
+**Concurrency:** `asyncio.Semaphore(5)` — max 5 companies simultaneously
+**Playwright pages:** `asyncio.Semaphore(5)` — 30GB RAM confirmed, 5 concurrent pages safe
+**Rate limiting:** 2–3s random delay between companies
+**User-Agent:** rotate via `fake-useragent` on every httpx request
+
+**Title extraction rules (careers_agent.py):**
+- `_anchor_title()` — prefers heading children (`h1`–`h4`) over full anchor `.get_text()`; prevents location/department concatenation
+- `_NAV_PHRASES` blocklist — drops anchors whose text matches navigation phrases (e.g. "Learn More", "Apply Now", "View All")
+- `_MAX_TITLE_LEN = 120` — drops strings longer than 120 chars (concatenation artifact)
+
+**`--dry-run` guard:**
+`_scrape_one()` accepts `dry_run: bool = False`. When `True`, `increment_company_failures()` is skipped on total failure — prevents the auto-flip to `linkedin_only` (at 3 failures) from triggering during test/dry runs.
 
 ### 5.3 LinkedIn Agent (`linkedin_agent.py`)
-
 Uses Apify Actor `curious_coder/linkedin-jobs-scraper` — no direct LinkedIn requests made.
 
-**Known issue — geoid filter bug (April 2026):** The Actor's geoid location filter is currently
-broken and returns global results instead of country-specific ones. Do NOT use the `geoid`
-parameter. Use pre-built LinkedIn search URLs instead — location is baked into the URL,
-bypassing the broken filter entirely.
+**Known issue — geoid filter bug (April 2026):** The Actor's `geoid` location filter is currently broken and returns global results instead of country-specific ones. **Do NOT use the geoid parameter.** Use pre-built LinkedIn search URLs instead — location is baked into the URL, bypassing the broken filter entirely.
 
-LinkedIn is the primary source. It has the broadest coverage, most up-to-date postings, and
-surfaces companies not in the seed list. All other sources supplement it.
+**LinkedIn is the primary source.** It has the broadest coverage, most up-to-date postings, and surfaces companies not in the seed list. All other sources supplement it.
 
 **Query strategy — URL-based Israel-wide queries (not per-company):**
-
 - Build 8 LinkedIn search URLs — one per role category — and pass them as Actor input
-- Each URL has `location=Israel` encoded directly, plus `f_TPR=r604800` (last 7 days) to match
-  three-times-weekly run cadence
-- Each query returns up to 50 results — the top 50 by LinkedIn's own relevance ranking for that
-  search URL. LinkedIn's algorithm surfaces the most suitable matches first; 50 balances coverage
-  against cost without returning the low-relevance long tail.
-- No company filter on LinkedIn results — keep all Israel-based results regardless of whether
-  the company is in `companies.yaml`. This discovers new companies automatically.
+- Each URL has `location=Israel` encoded directly, plus `f_TPR=r604800` (last 7 days) to match three-times-weekly run cadence
+- Each query returns up to **50 results** — the top 50 by LinkedIn's own relevance ranking for that search URL. LinkedIn's algorithm surfaces the most suitable matches first; 50 balances coverage against cost without returning the low-relevance long tail.
+- **No company filter on LinkedIn results** — keep all Israel-based results regardless of whether the company is in `companies.yaml`. This discovers new companies automatically.
 - Work type: parse from `workType` field in Actor output — tag `work_mode` accordingly
 - Retry once after 30s on Actor error
-- New companies discovered via LinkedIn are logged to `new_companies.log` for optional manual
-  review and addition to `companies.yaml`
+- **New companies discovered via LinkedIn** are logged to `new_companies.log` for optional manual review and addition to `companies.yaml`
 
 **LinkedIn search URL template:**
-
 ```python
 BASE = "https://www.linkedin.com/jobs/search/"
 
@@ -727,13 +714,9 @@ ROLE_URLS = {
 }
 ```
 
-Generate search URLs in an incognito browser window (as Actor docs recommend) to verify each
-URL returns Israel-scoped results before the first production run. Save verified URLs to
-`config/linkedin_urls.yaml` so they can be updated without touching code if LinkedIn changes
-URL structure.
+**Generate search URLs in an incognito browser window** (as Actor docs recommend) to verify each URL returns Israel-scoped results before the first production run. Save verified URLs to `config/linkedin_urls.yaml` so they can be updated without touching code if LinkedIn changes URL structure.
 
 **Actor input schema:**
-
 ```json
 {
   "urls": ["<role_url_string>"],
@@ -741,20 +724,14 @@ URL structure.
   "scrapeCompany": false
 }
 ```
+Note: the Actor (`curious_coder/linkedin-jobs-scraper`) takes a plain string array under `urls`, NOT `searchUrls: [{url: ...}]`. Using the wrong schema silently produces 0 results. Verified against actual Actor behaviour.
 
-> **Note:** the Actor (`curious_coder/linkedin-jobs-scraper`) takes a plain string array under
-> `urls`, NOT `searchUrls: [{url: ...}]`. Using the wrong schema silently produces 0 results.
-> Verified against actual Actor behaviour.
-
-`scrapeCompany: false` — disables company detail scraping, which adds latency and cost. Company
-name and location come from the job listing itself.
+**`scrapeCompany: false`** — disables company detail scraping, which adds latency and cost. Company name and location come from the job listing itself.
 
 ### 5.4 Job Boards Agent (`job_boards_agent.py`)
-
 Runs AllJobs, Drushim, Greenhouse, and Lever scrapers concurrently via `asyncio.gather()`.
 
 **Greenhouse (`scrapers/greenhouse.py`):**
-
 ```
 API:      GET https://boards-api.greenhouse.io/v1/boards/{slug}/jobs
 Auth:     None — fully public JSON API
@@ -764,36 +741,37 @@ Filter:   client-side by role keywords + Israel location string
 Fallback: skip + log
 ```
 
-Greenhouse is the most widely used ATS in Israeli Hi-Tech. ~50 lines of code, pure JSON, no
-proxy needed.
+Greenhouse is the most widely used ATS in Israeli Hi-Tech. ~50 lines of code, pure JSON, no proxy needed.
 
-**Confirmed Greenhouse companies** (add `greenhouse_slug` to `companies.yaml`):
+**Confirmed Greenhouse companies (add `greenhouse_slug` to companies.yaml):**
 
 | Company | greenhouse_slug | Confirmed |
-|---------|----------------|-----------|
-| WalkMe | walkme | ✓ |
-| Armis | armis | ✓ |
-| BigPanda | bigpanda | ✓ |
-| SentinelOne | sentinelone | ✓ |
-| Snyk | snyk | ✓ |
-| Wiz | wiz | ✓ |
-| Varonis | varonis | verify at build time |
-| Aqua Security | aquasecurity | verify at build time |
-| Transmit Security | transmitsecurity | verify at build time |
-| Lightricks | lightricks | verify at build time |
-| Innovid | innovid | verify at build time |
-| Perion | perion | verify at build time |
-| Similarweb | similarweb | verify at build time |
-| Outbrain | outbrain | verify at build time |
+|---|---|---|
+| WalkMe | `walkme` | ✓ |
+| Armis | `armis` | ✓ |
+| BigPanda | `bigpanda` | ✓ |
+| SentinelOne | `sentinelone` | ✓ |
+| Snyk | `snyk` | ✓ |
+| Wiz | `wiz` | ✓ |
+| Varonis | `varonis` | verify at build time |
+| Aqua Security | `aquasecurity` | verify at build time |
+| Transmit Security | `transmitsecurity` | verify at build time |
+| Lightricks | `lightricks` | verify at build time |
+| Innovid | `innovid` | verify at build time |
+| Perion | `perion` | verify at build time |
+| Similarweb | `similarweb` | verify at build time |
+| Outbrain | `outbrain` | verify at build time |
 
+**Verify at build time:**
 ```bash
 python main.py verify-greenhouse
 # Tests GET https://boards-api.greenhouse.io/v1/boards/{slug}/jobs for each slug
 # Prints ✓/✗ per company. Failed slugs fall back to LinkedIn/AllJobs automatically.
 ```
 
-**Lever (`scrapers/lever.py`):**
+---
 
+**Lever (`scrapers/lever.py`):**
 ```
 API:      GET https://api.lever.co/v0/postings/{slug}?mode=json
 Auth:     None — fully public JSON API
@@ -803,26 +781,26 @@ Filter:   client-side by role keywords + Israel location string
 Fallback: skip + log
 ```
 
-**Confirmed Lever companies** (add `lever_slug` to `companies.yaml`):
+**Confirmed Lever companies (add `lever_slug` to companies.yaml):**
 
 | Company | lever_slug | Confirmed |
-|---------|-----------|-----------|
-| AppsFlyer | appsflyer | ✓ |
-| Fiverr | fiverr | verify at build time |
-| Cato Networks | catonetworks | verify at build time |
-| ironSource | ironsource | verify at build time |
-| AudioCodes | audiocodes | verify at build time |
-| Allot | allot | verify at build time |
-| Radware | radware | verify at build time |
-| Kaltura | kaltura | verify at build time |
+|---|---|---|
+| AppsFlyer | `appsflyer` | ✓ |
+| Fiverr | `fiverr` | verify at build time |
+| Cato Networks | `catonetworks` | verify at build time |
+| ironSource | `ironsource` | verify at build time |
+| AudioCodes | `audiocodes` | verify at build time |
+| Allot | `allot` | verify at build time |
+| Radware | `radware` | verify at build time |
+| Kaltura | `kaltura` | verify at build time |
 
+**Verify at build time:**
 ```bash
 python main.py verify-lever
 # Tests GET https://api.lever.co/v0/postings/{slug}?mode=json for each slug
 ```
 
 **Shared Playwright helper (`scrapers/playwright_scraper.py`):**
-
 ```python
 async def scrape_with_playwright(url: str, wait_selector: str = None) -> str:
     """
@@ -834,27 +812,21 @@ async def scrape_with_playwright(url: str, wait_selector: str = None) -> str:
 ```
 
 ### 5.5 Enrichment Agent (`enrichment_agent.py`)
-
 Processes all raw `JobPosting` objects from all three agents.
 
 **Step 0 — Multinational exclusion (before deduplication):**
-
 - Load `company_exclude` list from `roles.yaml`
 - Discard any job where `company_name` fuzzy-matches an excluded company (threshold 90%)
 - Log discarded count per run — visible in dashboard and Telegram digest
 - Configurable via `roles.yaml` — no code change needed to add/remove companies
 
 **Step 1 — Deduplication:**
-
 - Exact match on `job_url`
 - Fuzzy: title + company name > 90% similarity → keep higher-priority source
-- Priority: `linkedin > careers_page > greenhouse > lever > alljobs > drushim`
+- Priority: linkedin > careers_page > greenhouse > lever > alljobs > drushim
 
-**Relative date parsing** (applied before deduplication):
-
-AllJobs and Drushim post relative dates ("3 days ago", "לפני שבוע"). Resolve to absolute ISO
-dates at scrape time:
-
+**Relative date parsing (applied before deduplication):**
+AllJobs and Drushim post relative dates ("3 days ago", "לפני שבוע"). Resolve to absolute ISO dates at scrape time:
 ```python
 def parse_relative_date(text: str, scraped_at: datetime) -> str:
     """
@@ -863,46 +835,37 @@ def parse_relative_date(text: str, scraped_at: datetime) -> str:
     Returns scraped_at as fallback if unparseable.
 
     Examples:
-      "today" / "היום"              → scraped_at
-      "yesterday" / "אתמול"         → scraped_at - 1 day
-      "3 days ago" / "לפני 3 ימים"  → scraped_at - 3 days
-      "a week ago" / "לפני שבוע"    → scraped_at - 7 days
-      "2 weeks ago"                  → scraped_at - 14 days
-      "a month ago"                  → scraped_at - 30 days
+      "today" / "היום"           → scraped_at
+      "yesterday" / "אתמול"      → scraped_at - 1 day
+      "3 days ago" / "לפני 3 ימים" → scraped_at - 3 days
+      "a week ago" / "לפני שבוע" → scraped_at - 7 days
+      "2 weeks ago"              → scraped_at - 14 days
+      "a month ago"              → scraped_at - 30 days
     """
 ```
-
-Place this utility in `scrapers/utils.py` and call it from AllJobs and Drushim scrapers before
-returning `JobPosting` objects. Greenhouse and Lever return structured dates from their JSON
-APIs — no relative date parsing needed.
+Place this utility in `scrapers/utils.py` and call it from AllJobs and Drushim scrapers before returning `JobPosting` objects. Greenhouse and Lever return structured dates from their JSON APIs — no relative date parsing needed.
 
 **Step 2 — Geo resolution:**
-
-- Parse `location_raw` → extract city, region, country
-- City alias map (in `roles.yaml` geolocation block)
-- Region assignment: `central` / `north` / `south` / `other`
+- Parse `location_raw` → extract `city`, `region`, `country`
+- City alias map (in `roles.yaml` `geolocation` block)
+- Region assignment: central / north / south / other
 - Discard non-Israel jobs with no Remote signal
-- Work mode: LinkedIn structured field first → keyword scan (English) → default In Office
+- Work mode: LinkedIn structured field first → keyword scan (English) → default `In Office`
 
 **Step 3 — Seniority filter:**
-
+- `classify_role()` maps job title against keywords in `roles.yaml` to set `role_category` — this now always runs before seniority check (previously `role_category` defaulted to `""` and the filter was never applied)
 - Detect seniority signals in title + first 300 chars of description
 - Apply per-role rules — hard discard non-matching
 - `unknown` seniority treated as `mid` for filtering purposes
 
 **Step 4 — Relevance scoring (Claude API — new jobs only):**
-
-- Only score jobs where `is_new = 1`. Already-stored jobs keep their existing score. This
-  reduces token cost by ~80% after the first run.
+- Only score jobs where `is_new = 1`. Already-stored jobs keep their existing score. This reduces token cost by ~80% after the first run.
 - Batch 20 new jobs per API call
-- Model: `claude-sonnet-4-6`, `max_tokens: 1024` (from `config/settings.yaml` under the
-  `scoring:` block as `max_tokens`)
-- Enable prompt caching on the system prompt via `cache_control: {"type": "ephemeral"}` —
-  reduces cost ~90% on the cached portion
+- Model: `claude-sonnet-4-6`, max_tokens: 1024 (from `config/settings.yaml` under the `scoring:` block as `max_tokens`)
+- Enable **prompt caching** on `SCORING_SYSTEM_PROMPT` via `cache_control: {"type": "ephemeral"}` — reduces cost ~90% on the cached portion
 - On failure: assign 0.5, log warning, continue
 
 **Scoring system prompt (exact — do not paraphrase):**
-
 ```
 You are a job relevance scorer for a job seeker in Israel with this profile:
 - 15+ years experience in QA engineering, Atlassian administration (Jira/Confluence), and DevOps-adjacent work
@@ -927,60 +890,68 @@ Return ONLY a JSON array, no preamble, no markdown:
 ```
 
 **Step 5 — Ranking score (composite):**
-
 After relevance scoring, compute a `rank_score` used for dashboard ordering:
-
 ```python
 days_old = (now - scraped_at).days
 recency_factor = max(0.5, 1.0 - (days_old * 0.02))   # loses 2%/day, floor 50%
 region_boost = 1.1 if region == "central" else 1.0
 rank_score = relevance_score * recency_factor * region_boost
 ```
-
 Dashboard sorts by `rank_score` descending. `relevance_score` stored in DB unchanged.
 
 **Step 6 — Write to DB:**
-
 - `INSERT OR IGNORE` on `job_url` — idempotent
 - Set `is_new = 1` only for jobs not seen before
-- After writing, check for job expiry: set `active = 0` on jobs not seen in the last 3
-  consecutive runs (tracked via `last_seen_run_id` column)
+- After writing, check for job expiry: set `active = 0` on jobs not seen in the last 3 consecutive runs (tracked via `last_seen_run_id` column)
 
 ### 5.6 Analyser Agent (`agents/analyser_agent.py`)
 
-On-demand — not part of the scheduled pipeline. Invoked via `python main.py tailor`.
+On-demand — not part of the scheduled pipeline. Called via `python main.py tailor`.
 
 **Flow:**
 
-1. Load job from DB (`--job-id`) or fetch via Playwright (`--url`)
-2. Load `config/profile.yaml` — exit with clear message if missing
-3. Check `config/cv_templates/*.docx` — exit with clear message if empty
-4. **First Sonnet call:** template recommendation — input: job description + profile.yaml;
-   output: `{"template": "<name>", "reason": "<one sentence>"}`
-5. Print recommendation; prompt for confirmation or override:
-   `Use 'nvidia'? [Y/n/devops/infosystems] _`
-6. **Second Sonnet call:** content generation — input: job description + profile.yaml +
-   chosen template; output: structured JSON with all CV sections rewritten for this role
-7. Build `.docx` using `python-docx` with `CV_STYLE` constants (fonts, colours, column widths)
-8. Save to `analyses/job_{id}_{company}_{role}.docx`
-9. Print path to terminal
-10. Send Telegram completion notification via `send_tailor_complete()` — job title, company,
-    filename, template, score, regenerate command, open command (non-fatal: caught silently)
-11. If `--open` flag: `subprocess.Popen(["xdg-open", str(output_path)])` — opens in LibreOffice
+```
+1. Load job from DB (--job-id) or fetch via Playwright (--url)
+2. Load config/profile.yaml — exit with clear message if missing
+3. Load config/cv_templates/ — exit with clear message if empty
+4. FIRST Sonnet call: template recommendation
+   Input:  job description + profile.yaml
+   Output: recommended template name + one-sentence reason
+5. Print recommendation to terminal, prompt for confirmation:
+   "Template recommendation: nvidia
+    Reason: Role emphasises CI/CD and Docker; no Atlassian focus.
+    Use 'nvidia'? [Y/n/devops/infosystems] _"
+6. User confirms or overrides
+7. SECOND Sonnet call: content generation
+   Input:  job description + profile.yaml + chosen template name
+   Output: structured JSON with all CV sections rewritten for this role
+8. Build .docx using extracted styling constants (see below)
+9. Save to analyses/job_{id}_{company}_{role}.docx
+10. Send Telegram completion notification (see format below)
+11. If --open flag passed: open file in LibreOffice via xdg-open
+12. Print path to terminal
+```
 
-**CV styling constants** (extracted from actual `.docx` files and hard-coded in the agent):
-
+**CV Styling Constants (extracted from actual .docx files):**
 ```python
 CV_STYLE = {
-    "font": "Calibri",
-    "name_size_pt": 21, "role_size_pt": 13, "body_size_pt": 11,
-    "small_size_pt": 10, "sidebar_size_pt": 9,
-    "sidebar_bg": "#EBF3FB",   # light blue sidebar
-    "header_colour": "#1F4E79", "body_colour": "#1A1A1A", "subtitle_colour": "#555555",
-    # Page margins in DXA (1440 DXA = 1 inch)
-    "page_margin_top": 650, "page_margin_bottom": 650,
-    "page_margin_left": 900, "page_margin_right": 280,
-    # Template column widths in DXA
+    "font":             "Calibri",
+    "name_size_pt":     21,
+    "role_size_pt":     13,
+    "body_size_pt":     11,
+    "small_size_pt":    10,
+    "sidebar_size_pt":  9,
+    "sidebar_bg":       "#EBF3FB",   # light blue
+    "header_colour":    "#1F4E79",   # dark blue
+    "body_colour":      "#1A1A1A",   # near-black
+    "subtitle_colour":  "#555555",   # grey
+    "link_colour":      "#0563C1",
+    # Page (DXA units, 1440 DXA = 1 inch)
+    "page_margin_top":    650,       # 0.45in
+    "page_margin_bottom": 650,       # 0.45in
+    "page_margin_left":   900,       # 0.62in
+    "page_margin_right":  280,       # 0.19in
+    # Template table widths (DXA)
     "templates": {
         "infosystems": {"table": 11175, "sidebar": 3525, "content": 7650},
         "devops":      {"table": 10200, "sidebar": 3060, "content": 7140},
@@ -989,26 +960,130 @@ CV_STYLE = {
 }
 ```
 
-**Models:** `claude-sonnet-4-6` for both calls.
-`max_tokens=256` for template recommendation, `max_tokens=2048` for content generation.
-No prompt caching — on-demand, not batched.
-
-**Output JSON schema** (second Sonnet call):
-
+**Second Sonnet call — content generation prompt:**
 ```
-role_title, summary, sidebar_sections [{heading, items}],
-work_experience [{title, company, dates, bullets}],
-additional_section (optional) {heading, bullets},
-sidebar_fixed {certifications, education, languages}
+You are a professional CV writer. Rewrite this CV for the specific job below.
+Keep all facts true — do not invent experience, skills, or achievements.
+Reframe and emphasise what is genuinely relevant.
+
+JOB DESCRIPTION:
+{job_description}
+
+CANDIDATE PROFILE:
+{profile_yaml}
+
+BASE TEMPLATE: {template_name}
+
+Return ONLY valid JSON, no preamble, no markdown fences:
+{
+  "role_title": "...",          // title under candidate name — match job title
+  "summary": "...",             // 3-4 sentences, tailored to this role
+  "sidebar_sections": [
+    {
+      "heading": "...",
+      "items": ["...", "..."]   // skills/tools most relevant to this job first
+    }
+  ],
+  "work_experience": [
+    {
+      "title": "...",
+      "company": "...",
+      "dates": "...",
+      "bullets": ["...", "..."] // rewritten bullets emphasising what matters for this role
+    }
+  ],
+  "additional_section": {       // optional — include only if relevant to this role
+    "heading": "...",           // e.g. "AI-Native Projects" or "Additional Experience"
+    "bullets": ["...", "..."]
+  },
+  "sidebar_fixed": {            // certifications, education, languages — never change
+    "certifications": ["..."],
+    "education": ["..."],
+    "languages": ["..."]
+  }
+}
 ```
 
-**Layout:** 2-column `python-docx` table. Left cell: sidebar (blue bg) — skills + fixed sections.
-Right cell: summary + experience + optional additional section.
-Candidate name injected from `profile.yaml`, not from Claude output.
+**docx generation:** Uses `python-docx` (Python library — add to pyproject.toml if not present). No Node.js required.
+Build the 2-column table using `CV_STYLE` constants. Left cell: sidebar with blue background.
+Right cell: summary + work experience. Fixed sections (certs, education, languages) always
+at bottom of sidebar unchanged.
+
+**Model:** `claude-sonnet-4-6` for both calls, max_tokens: 2048 for content generation call.
+**No prompt caching** — on-demand, not batched.
+
+**Telegram completion notification (always sent on success):**
+```
+✅ CV Tailor complete
+
+📌 Jira Administrator @ CyberArk
+📄 job_42_CyberArk_JiraAdmin.docx
+🎯 Template: infosystems  |  ⭐ Job score: 0.91
+
+▶ To regenerate:
+python main.py tailor --job-id 42
+
+▶ To open:
+xdg-open ~/il-job-scraper/analyses/job_42_CyberArk_JiraAdmin.docx
+```
+
+Include the exact CLI command that produced this file so you can regenerate without
+looking up the job ID. If `--base` was specified, include it in the regenerate command.
+
+**`--open` flag:** if passed, run `xdg-open <output_path>` after saving the file.
+LibreOffice is installed (`xdg-open` will use it automatically on Ubuntu).
+This opens the document immediately — useful when sitting at the machine.
+Can be combined with `--base`: `python main.py tailor --job-id 42 --base nvidia --open`
+
+**`config/profile.yaml.example`** (committed to repo):
+```yaml
+# Copy this file to profile.yaml and fill in your details.
+# profile.yaml is gitignored — it will not be committed.
+profile:
+  name: Your Name
+  location: Israel (central)
+  years_experience: "X+"
+  languages: [English, Hebrew]   # add others as needed
+
+  strong:
+    - skill or tool 1
+    - skill or tool 2
+
+  developing:
+    - skill or tool in progress
+
+  roles_targeting:
+    - Role Title (seniority level)
+
+  notable:
+    - Project or achievement 1
+
+  employment_type: permanent preferred
+```
+
+**`config/cv_templates/README.md`** (committed to repo):
+```markdown
+# CV Templates
+
+This directory contains your personal CV template files.
+It is gitignored — files here are never committed to the repo.
+
+## Required files
+
+| Filename           | Description                              |
+|--------------------|------------------------------------------|
+| devops.docx        | DevOps / Platform / SRE focused CV       |
+| nvidia.docx        | DevOps CV with CI/CD emphasis            |
+| infosystems.docx   | Atlassian / ISM / Jira Admin focused CV  |
+
+Add new templates as needed. Use lowercase names with no spaces.
+Reference them via --base flag: python main.py tailor --job-id 42 --base devops
+```
+
 
 ---
 
-## 6. Data Models (Pydantic)
+## 6. DATA MODELS (Pydantic)
 
 ```python
 from pydantic import BaseModel
@@ -1042,7 +1117,7 @@ class RunSummary(BaseModel):
 
 ---
 
-## 7. CLI Interface
+## 7. CLI INTERFACE
 
 ```bash
 # Core
@@ -1079,7 +1154,12 @@ python main.py mark --job-id 42 --status rejected
 # Export
 python main.py export --output ./exports/
 
-# Maintenance
+# Job Fit Analyser + CV Tailor
+python main.py tailor --job-id 42          # Analyse job + generate tailored CV .docx
+python main.py tailor --url "https://..."  # Same but from URL (fetches JD via Playwright)
+python main.py tailor --job-id 42 --base devops  # Skip template prompt, use devops.docx directly
+python main.py tailor --job-id 42 --open          # Generate + open in LibreOffice immediately
+python main.py tailor --job-id 42 --base nvidia --open  # Both flags combined
 python main.py cleanup                           # Delete raw_description for rejected/expired jobs >60 days
 python main.py cleanup --older-than 90d          # Custom age threshold
 python main.py verify-greenhouse                 # Validate all Greenhouse slugs via public API
@@ -1094,17 +1174,11 @@ python main.py set-scraper --company "Check Point" --mode linkedin_only
 
 # Notifications
 python main.py telegram --test
-
-# CV Tailoring (on-demand)
-python main.py tailor --job-id 42              # Fetch job from DB, recommend template, build .docx
-python main.py tailor --url "https://..."      # Fetch job from URL (Playwright), build .docx
-python main.py tailor --job-id 42 --base devops  # Skip template prompt, use devops.docx
-python main.py tailor --job-id 42 --open          # Generate and open in LibreOffice
 ```
 
 ---
 
-## 8. Terminal Dashboard Spec
+## 8. TERMINAL DASHBOARD SPEC
 
 ```
 ╔═══════════════════════════════════════════════════════════════════════╗
@@ -1139,10 +1213,9 @@ python main.py tailor --job-id 42 --open          # Generate and open in LibreOf
 
 ---
 
-## 9. Telegram Notifications
+## 9. TELEGRAM NOTIFICATIONS
 
-**Setup:**
-
+### Setup
 ```bash
 # 1. Create bot: message @BotFather on Telegram → /newbot
 # 2. Get your chat ID: message @userinfobot
@@ -1151,8 +1224,7 @@ TELEGRAM_BOT_TOKEN=your_bot_token
 TELEGRAM_CHAT_ID=your_chat_id
 ```
 
-**Instant Alert (score ≥ 0.7 — sent immediately on discovery):**
-
+### Instant Alert (score ≥ 0.7 — sent immediately on discovery)
 ```
 🔔 New job match!
 
@@ -1164,8 +1236,7 @@ TELEGRAM_CHAT_ID=your_chat_id
 🔗 https://linkedin.com/jobs/view/...
 ```
 
-**Run Digest (sent at end of each run):**
-
+### Run Digest (sent at end of each run)
 ```
 📊 IL Job Scraper — Run complete
 Mon 16 Jun 2026 · 08:07
@@ -1187,10 +1258,9 @@ Top matches:
 
 ---
 
-## 10. Configuration Files
+## 10. CONFIGURATION FILES
 
-**`.env.example`:**
-
+### `.env.example`
 ```bash
 # MCP API Keys
 APIFY_TOKEN=your_token_here
@@ -1198,7 +1268,7 @@ FIRECRAWL_API_KEY=your_key_here   # optional — leave blank to skip Firecrawl
 
 # Claude API (enrichment scoring)
 ANTHROPIC_API_KEY=your_key_here
-CLAUDE_SCORING_MODEL=claude-sonnet-4-6
+CLAUDE_SCORING_MODEL=claude-sonnet-4-6   # cheapest model sufficient for scoring
 
 # Telegram
 TELEGRAM_BOT_TOKEN=your_bot_token_here
@@ -1223,8 +1293,7 @@ RUN_DAYS=sunday,tuesday,thursday
 RUN_TIME=08:00
 ```
 
-**`config/companies.yaml` (sample entries):**
-
+### `config/companies.yaml` (sample entries)
 ```yaml
 companies:
   - name: monday.com
@@ -1255,8 +1324,7 @@ companies:
     lever_slug: appsflyer   # confirmed
 ```
 
-**`config/roles.yaml` (geolocation block):**
-
+### `config/roles.yaml` (geolocation block)
 ```yaml
 geolocation:
   country: Israel
@@ -1305,10 +1373,9 @@ company_exclude:
 
 ---
 
-## 11. systemd Deployment
+## 11. SYSTEMD DEPLOYMENT
 
-**`/etc/systemd/system/il-job-scraper.service`:**
-
+### `/etc/systemd/system/il-job-scraper.service`
 ```ini
 [Unit]
 Description=IL Job Scraper — three-times-weekly job scraper (Sun/Tue/Thu)
@@ -1329,8 +1396,7 @@ StandardError=journal
 WantedBy=multi-user.target
 ```
 
-**`/etc/systemd/system/il-job-scraper.timer`:**
-
+### `/etc/systemd/system/il-job-scraper.timer`
 ```ini
 [Unit]
 Description=Run IL Job Scraper on Sunday, Tuesday and Thursday at 08:00
@@ -1344,8 +1410,7 @@ Unit=il-job-scraper.service
 WantedBy=timers.target
 ```
 
-**Enable:**
-
+### Enable
 ```bash
 sudo systemctl daemon-reload
 sudo systemctl enable --now il-job-scraper.timer
@@ -1355,13 +1420,11 @@ journalctl -u il-job-scraper.service -f
 
 ---
 
-## 12. Testing Suite
+## 12. TESTING SUITE
 
-Current: 214 tests passing (as of v6.23). Test specs below serve as documentation and
-regression reference. All tests must pass before any change merges to main.
+**Current: 280 tests passing (as of v6.27). Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
 
 ### Structure
-
 ```
 tests/
 ├── unit/
@@ -1371,20 +1434,21 @@ tests/
 │   ├── test_db.py
 │   ├── test_telegram.py
 │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
-│   └── test_cli.py                # 13 tests — mark, dashboard filter, stats, verify, tailor
+│   └── test_cli.py                # 14 tests
 ├── integration/
-│   ├── test_careers_agent.py
+│   ├── test_careers_agent.py      #  9 tests — includes dry_run guard regression
 │   ├── test_linkedin_agent.py
 │   ├── test_job_boards_scrapers.py
-│   └── test_orchestrator.py       # 8 tests — pipeline coordination, failure handling
+│   └── test_orchestrator.py       #  8 tests — pipeline coordination, failure handling
 └── fixtures/
     ├── sample_greenhouse_response.json   # exists ✓
     ├── sample_lever_response.json        # exists ✓
     ├── sample_alljobs.html               # exists ✓
     ├── sample_drushim.html               # exists ✓
-    ├── sample_linkedin_results.json      # ⚠ missing — create when test that loads it is written
-    ├── sample_careers_page.html          # ⚠ missing — create when test that loads it is written
-    └── sample_companies.yaml             # ⚠ missing — create when test that loads it is written
+    # sample_comeet.html deleted — Comeet removed from v1
+    ├── sample_linkedin_results.json      # ⚠ missing — deferred (create when test that loads it is written)
+    ├── sample_careers_page.html          # ⚠ missing — deferred (create when test that loads it is written)
+    └── sample_companies.yaml             # ⚠ missing — deferred (create when test that loads it is written)
 ```
 
 ### Complete Test Cases
@@ -1510,7 +1574,7 @@ def test_scoring_batches_20_per_call():
     """40 new jobs → exactly 2 Claude API calls"""
 
 def test_prompt_caching_header_sent():
-    """Claude API request includes cache_control: ephemeral on system prompt"""
+    """Claude API request includes cache_control: ephemeral on SCORING_SYSTEM_PROMPT"""
 
 def test_is_new_true_first_appearance():
     """Job URL not in DB → stored with is_new=True"""
@@ -1591,6 +1655,7 @@ def test_telegram_failure_is_non_fatal():
 def test_late_run_alert_format():
     """Late-run alert contains scheduled time, actual time, and delay duration"""
 
+
 def test_tailor_complete_notification_format():
     """send_tailor_complete sends message containing job title, filename, score, regenerate command"""
 
@@ -1652,11 +1717,12 @@ def test_stats_30d_covers_correct_window(runner):
 def test_verify_greenhouse_output_format(runner, respx_mock):
     """CLI: python main.py verify-greenhouse → prints ✓/✗ per slug"""
 
-def test_tailor_missing_profile_exits_cleanly():
-    """No config/profile.yaml → exit code 1 with clear error message"""
+def test_tailor_missing_profile_exits_cleanly(runner):
+    """No config/profile.yaml → SystemExit with clear message"""
 
-def test_tailor_job_id_not_found_exits_cleanly():
-    """--job-id 9999 not in DB → exit code 1"""
+def test_tailor_job_id_not_found_exits_cleanly(runner):
+    """--job-id 9999 not in DB → SystemExit with clear message"""
+
 
 def test_tailor_open_flag_calls_xdg_open():
     """--open flag → subprocess.Popen called with xdg-open after generation"""
@@ -1666,7 +1732,7 @@ def test_tailor_open_flag_filenotfounderror_warns():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_careers_agent.py  (8 tests — integration)
+# test_careers_agent.py  (9 tests — integration)
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def test_firecrawl_success():
@@ -1692,6 +1758,9 @@ async def test_playwright_browser_reused_across_pages():
 
 async def test_careers_timeout_respected():
     """Mock page hangs beyond timeout → TimeoutError caught, company skipped"""
+
+async def test_dry_run_skips_increment_company_failures():
+    """dry_run=True: all strategies fail → increment_company_failures NOT called"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1785,7 +1854,6 @@ async def test_one_agent_failure_others_continue():
 ```
 
 ### Running the Suite
-
 ```bash
 # All tests
 pytest tests/ -v --tb=short
@@ -1807,7 +1875,6 @@ pytest tests/ -x --tb=short
 ```
 
 ### Coverage Targets
-
 ```
 agents/          → 90%+ line coverage
 scrapers/        → 85%+ line coverage
@@ -1817,172 +1884,140 @@ notifications/   → 80%+ line coverage
 
 ---
 
-## 13. Error Handling
+## 13. ERROR HANDLING
 
 | Failure | Behavior |
-|---------|---------|
+|---|---|
 | Firecrawl returns empty | Fall through to Playwright |
 | Playwright times out | Log + skip company |
 | Apify Actor error | Retry once after 30s → skip query |
-| Apify returns non-Israel results | Enrichment geo filter discards them; log warning; check `linkedin_urls.yaml` |
+| Apify returns non-Israel results | Enrichment geo filter discards them; log warning; check linkedin_urls.yaml |
 | AllJobs / Drushim 403 | Playwright fallback → skip if still blocked |
 | Claude API timeout | Retry once after 5s → assign 0.5 score |
 | Telegram send failure | Log error, pipeline completes normally |
 | SQLite locked | Retry 500ms delay, max 5 retries |
 
-All errors → `errors.log`: `timestamp · agent · company · exception message`.
+All errors → `errors.log`: timestamp · agent · company · exception message.
 
 ---
 
-## 14. Implementation Rules for Claude Code
+## 14. IMPLEMENTATION RULES FOR CLAUDE CODE
 
-1. **Backup** — `python main.py backup` copies `data/il-job-scraper.db` to
-   `/path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db`. Create the target dir
-   if it doesn't exist. Print confirmation with file size.
-
-2. **Relative dates** — always call `parse_relative_date()` on `posted_date` before storing.
-   Never store "3 days ago" in the DB — only absolute ISO dates or null.
-
-3. **Greenhouse slugs** — read from `greenhouse_slug` field in `companies.yaml`. Run
-   `python main.py verify-greenhouse` once after setup. Failed slugs fall back to
-   linkedin/alljobs automatically.
-
-4. **Lever slugs** — read from `lever_slug` field in `companies.yaml`. Run
-   `python main.py verify-lever` once after setup. Failed slugs fall back to linkedin/alljobs
-   automatically.
-
-5. **No Comeet** — removed entirely. Do not implement a Comeet scraper.
-
-6. **DB cleanup** — `python main.py cleanup` deletes `raw_description` TEXT for jobs older than
-   60 days with status in `(rejected, expired)`. Run manually or add to a monthly cron. Never
-   delete the job row itself.
-
-7. **No Bright Data** — removed entirely. Never add it back without explicit instruction.
-
-8. **Never hardcode API keys** — always from `.env` via `python-dotenv`
-
-9. **Always async for all I/O:** scraping, DB, API calls, Telegram
-
-10. **Playwright is primary for careers pages** — not a fallback. Launch once per run, reuse
-    across pages, close at end. Cap at 5 concurrent pages (`asyncio.Semaphore(5)`) — host has
-    30GB RAM.
-
-11. **Firecrawl is optional** — only call if `FIRECRAWL_API_KEY` is set AND Playwright + httpx
-    both returned empty. Never call on every page.
-
-12. **LinkedIn is the primary source** — 50 results per query (top 50 by LinkedIn relevance
-    ranking), 8 queries per run, no company filter. All Israel-based results are kept regardless
-    of whether the company is in `companies.yaml`.
-
-13. **LinkedIn queries are URL-based** — 8 pre-built search URLs in `config/linkedin_urls.yaml`,
-    one per role category. Location is encoded in the URL (`location=Israel`). Never use the
-    Actor's `geoid` parameter — it has a known bug (April 2026) that ignores the filter and
-    returns global results.
-
-14. **New company discovery via LinkedIn** — companies found in LinkedIn results not in
-    `companies.yaml` are logged to `new_companies.log`. Do not auto-add them — log for manual
-    review.
-
-15. **Only score `is_new = 1` jobs** — never re-score existing jobs. Reduces token cost ~80%
-    after first run.
-
-16. **Prompt caching** — use `cache_control: {"type": "ephemeral"}` on the scoring system
-    prompt (`SCORING_SYSTEM_PROMPT` in `enrichment_agent.py`). Do not skip this.
-
-17. **Scoring prompt** — use the exact prompt in Section 5.5 Step 4. Do not paraphrase or
-    rewrite it.
-
-18. **Rank score** — compute `rank_score = relevance_score × recency_factor × region_boost`
-    after scoring. Sort all dashboard output by `rank_score`, not `relevance_score`.
-
-19. **Job expiry** — after each run, set `active = 0` on jobs where
-    `last_seen_run_id < (current_run_id - 3)`. Log count as `jobs_expired` in run record.
-
-20. **Consecutive failures** — increment `companies.consecutive_failures` when a company fails
-    all scraper fallbacks. At 3: auto-set `scraper = linkedin_only`, send Telegram warning.
-
-21. **Cost estimate** — after each run, calculate estimated cost: Apify (8 calls × $0.006),
-    Claude Sonnet (tokens used × rate). Store in `runs.estimated_cost` JSON as
-    `{"apify": ..., "claude": ..., "total": ...}`. Key is `"claude"` (model-agnostic — survives
-    haiku/sonnet swaps).
-
-22. **Startup validation** — validate all required env vars, Telegram connectivity, Apify token,
-    DB write, Playwright launch before any scraping. Fail fast on any check failure.
-
-23. **Run failure alert** — wrap entire Orchestrator pipeline in `try/except`. On unhandled
-    exception: send Telegram `"❌ IL Job Scraper run FAILED\n{exception}"`, write failed run to
-    DB, exit.
-
-24. **Graceful degradation** — MCP unavailable at startup → log warning, disable that source,
-    continue
-
-25. **Idempotent runs** — `INSERT OR IGNORE` on `job_url`; re-running never duplicates
-
-26. **`linkedin_only` companies** — Orchestrator must check `scraper` field before dispatching
-    Careers Agent
-
-27. **Seniority filter is hard** — discard before DB write, not stored at all. Rationale:
-    seniority is a primary filter for your search (Jira Admin = Senior only; DevOps/SRE =
-    Junior/Mid only). Storing irrelevant seniority jobs adds noise with no benefit. The role
-    keyword expansion in `roles.yaml` is broad enough that false positives are rare.
-
-28. **Source priority on conflict** — `linkedin > careers_page > greenhouse > lever > alljobs > drushim`
-
-29. **Central region jobs ranked first** in dashboard and Telegram output (enforced via
-    `rank_score` region boost)
-
-30. **Claude API model for scoring** — `claude-sonnet-4-6`, `max_tokens: 1024` (authoritative
-    value in `config/settings.yaml` under `scoring: max_tokens` — do not hardcode in agent code)
-
-31. **Schedule** — Sunday, Tuesday and Thursday only. systemd
-    `OnCalendar=Sun,Tue,Thu *-*-* 08:00:00`
-
-32. **Dates** — ISO 8601 UTC strings in SQLite
-
-33. **No Hebrew job titles** — if title is entirely Hebrew characters, skip
-
-34. **systemd units** — `systemd/` folder has `igalv` hardcoded (current deployment). If
-    deploying on a different machine, update `igalv` to the target Linux username.
-
-35. **gh CLI** — use `gh` for all GitHub operations (repo create, push, view). Credentials are
-    already set from the DevOps-Study-Hub project. Never store tokens in the codebase.
-
-36. **v2 schema** — `contacts` and `outreach_drafts` tables exist in schema from day 1. Leave
-    empty in v1. Do not remove them.
+- **Backup** — `python main.py backup` copies `data/il-job-scraper.db` to `/path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db`. Create the target dir if it doesn't exist. Print confirmation with file size.
+- **Relative dates** — always call `parse_relative_date()` on `posted_date` before storing. Never store "3 days ago" in the DB — only absolute ISO dates or null.
+- **Greenhouse slugs** — read from `greenhouse_slug` field in companies.yaml. Run `python main.py verify-greenhouse` once after setup. Failed slugs fall back to linkedin/alljobs automatically.
+- **Lever slugs** — read from `lever_slug` field in companies.yaml. Run `python main.py verify-lever` once after setup. Failed slugs fall back to linkedin/alljobs automatically.
+- **No Comeet** — removed entirely. Do not implement a Comeet scraper.
+- **DB cleanup** — `python main.py cleanup` deletes `raw_description` TEXT for jobs older than 60 days with `status` in (rejected, expired). Run manually or add to a monthly cron. Never delete the job row itself.
+- **No Bright Data** — removed entirely. Never add it back without explicit instruction.
+- **Never hardcode API keys** — always from `.env` via `python-dotenv`
+- **Always async** for all I/O: scraping, DB, API calls, Telegram
+- **Playwright is primary** for careers pages — not a fallback. Launch once per run, reuse across pages, close at end. Cap at 5 concurrent pages (`asyncio.Semaphore(5)`) — host has 30GB RAM.
+- **Firecrawl is optional** — only call if `FIRECRAWL_API_KEY` is set AND Playwright + httpx both returned empty. Never call on every page.
+- **LinkedIn is the primary source** — 50 results per query (top 50 by LinkedIn relevance ranking), 8 queries per run, no company filter. All Israel-based results are kept regardless of whether the company is in `companies.yaml`.
+- **LinkedIn URL normalisation** — always call `_normalize_linkedin_url()` before any dedup or DB write. Strip `position=`, `refId=`, `trackingId=`, and all other query parameters. Normalise to `https://il.linkedin.com/jobs/view/{job_id}` only. Never store raw LinkedIn URLs with tracking params.
+- **role_category must be set before seniority filter** — `classify_role()` must run on every job before `apply_seniority()`. Never rely on `role_category` defaulting to empty string.
+- **LinkedIn queries are URL-based** — 8 pre-built search URLs in `config/linkedin_urls.yaml`, one per role category. Location is encoded in the URL (`location=Israel`). Never use the Actor's geoid parameter — it has a known bug (April 2026) that ignores the filter and returns global results.
+- **New company discovery via LinkedIn** — companies found in LinkedIn results not in `companies.yaml` are logged to `new_companies.log`. Do not auto-add them — log for manual review.
+- **Only score `is_new = 1` jobs** — never re-score existing jobs. Reduces token cost ~80% after first run.
+- **Prompt caching** — use `cache_control: {"type": "ephemeral"}` on the scoring system prompt (`SCORING_SYSTEM_PROMPT` in `enrichment_agent.py`). Do not skip this.
+- **Scoring prompt** — use the exact prompt in Section 5.5 Step 4. Do not paraphrase or rewrite it.
+- **Rank score** — compute `rank_score = relevance_score × recency_factor × region_boost` after scoring. Sort all dashboard output by `rank_score`, not `relevance_score`.
+- **Job expiry** — after each run, set `active = 0` on jobs where `last_seen_run_id` < (current_run_id - 3). Log count as `jobs_expired` in run record.
+- **Consecutive failures** — increment `companies.consecutive_failures` when a company fails all scraper fallbacks. At 3: auto-set `scraper = linkedin_only`, send Telegram warning.
+- **Cost estimate** — after each run, calculate estimated cost: Apify (8 calls × $0.006), Claude Sonnet (tokens used × rate). Store in `runs.estimated_cost` JSON as `{"apify": ..., "claude": ..., "total": ...}`. Key is `"claude"` (model-agnostic — survives haiku/sonnet swaps).
+- **Startup validation** — validate all required env vars, Telegram connectivity, Apify token, DB write, Playwright launch before any scraping. Fail fast on any check failure.
+- **Run failure alert** — wrap entire Orchestrator pipeline in `try/except`. On unhandled exception: send Telegram `"❌ IL Job Scraper run FAILED\n{exception}"`, write failed run to DB, exit.
+- **Graceful degradation** — MCP unavailable at startup → log warning, disable that source, continue
+- **Idempotent runs** — `INSERT OR IGNORE` on `job_url`; re-running never duplicates
+- **`linkedin_only` companies** — Orchestrator must check `scraper` field before dispatching Careers Agent
+- **Seniority filter is hard** — discard before DB write, not stored at all. Rationale: seniority is a primary filter for your search (Jira Admin = Senior only; DevOps/SRE = Junior/Mid only). Storing irrelevant seniority jobs adds noise with no benefit. The role keyword expansion in `roles.yaml` is broad enough that false positives are rare.
+- **Source priority on conflict** — linkedin > careers_page > greenhouse > lever > alljobs > drushim
+- **Central region jobs ranked first** in dashboard and Telegram output (enforced via `rank_score` region boost)
+- **Claude API model for scoring** — `claude-sonnet-4-6`, max_tokens: 1024 (authoritative value in `config/settings.yaml` under `scoring: max_tokens` — do not hardcode in agent code)
+- **Schedule** — Sunday, Tuesday and Thursday only. systemd `OnCalendar=Sun,Tue,Thu *-*-* 08:00:00`
+- **Dates** — ISO 8601 UTC strings in SQLite
+- **No Hebrew job titles** — if title is entirely Hebrew characters, skip
+- **systemd units** — `systemd/` folder has `igalv` hardcoded (current deployment). If deploying on a different machine, update `igalv` to the target Linux username.
+- **gh CLI** — use `gh` for all GitHub operations (repo create, push, view). Credentials are already set from the DevOps-Study-Hub project. Never store tokens in the codebase.
+- **v2 schema** — `contacts` and `outreach_drafts` tables exist in schema from day 1. Leave empty in v1. Do not remove them.
 
 ---
 
-## 15. Cost Summary
+## Appendix A: Build History (all phases complete — archived)
+
+Complete each phase fully before proceeding.
+
+**Phase 1 — Foundation**
+1. Project scaffold (`uv init`, all folders, `.env.example`, `README.md`) + create `.claude/settings.json` (auto-approval rules from Section 0.5) + initial `.gitignore` commit
+2. SQLite schema + migrations (`db.py`) — including v2 placeholder tables
+3. Config loaders (YAML files)
+4. Pydantic models (`JobPosting`, `RunSummary`)
+5. Logging setup (`errors.log` + structured console)
+6. Startup validator (`startup_check.py`) — env vars, Telegram, Apify, DB, Playwright
+
+**Phase 2 — MCP Wrappers & Playwright**
+7. Firecrawl MCP wrapper (optional — gracefully skipped if no API key)
+8. Apify MCP wrapper for LinkedIn Jobs Actor
+9. Shared Playwright helper (`scrapers/playwright_scraper.py`) — browser lifecycle, semaphore(5)
+
+**Phase 3 — Scrapers**
+10. `scrapers/utils.py` — `parse_relative_date()` with English + Hebrew support
+11. AllJobs scraper (httpx → Playwright fallback; uses `parse_relative_date`)
+12. Drushim scraper (httpx → Playwright fallback; uses `parse_relative_date`)
+
+**Phase 4 — Agents**
+13. Careers Agent (Playwright primary → httpx → Firecrawl optional → skip; respects `linkedin_only`)
+14. LinkedIn Agent (8 Israel-wide role queries, client-side company filter, retry logic)
+15. ATS Agent (runs Greenhouse + Lever scrapers concurrently)
+16. Enrichment Agent (dedup → geo → seniority → score new-only with prompt caching → rank_score → expiry → DB write)
+17. Orchestrator (startup check, asyncio coordination, failure alert, run record with cost estimate)
+
+**Phase 5 — Interface & Notifications**
+18. Telegram notifier (instant alert + digest with cost + expired count + failure alert)
+19. Rich terminal dashboard (sorted by rank_score)
+20. CSV exporter + diff logic
+21. CLI (`main.py`) — all commands including `stats`, `--score-min`, `backup`, `cleanup`, `verify-greenhouse`, `verify-lever`
+
+**Phase 6 — Deployment & Tests**
+22. systemd service + timer (`Sun,Tue,Thu *-*-* 08:00:00`) in `systemd/`
+23. Unit tests — all unit tests across test_seniority_filter.py, test_geo.py, test_enrichment.py, test_db.py, test_telegram.py, test_startup.py, test_cli.py
+24. Integration tests — all 33 integration tests across test_careers_agent.py, test_linkedin_agent.py, test_job_boards_scrapers.py, test_orchestrator.py
+25. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all tests pass (279+ as of v6.26), 0 failures
+
+---
+
+## 16. COST SUMMARY (v4 — all optimisations applied)
 
 | Component | Cost model | Estimated monthly |
-|-----------|-----------|------------------|
+|---|---|---|
 | Apify | 4,800 results/month @ $1.00/1,000 results (50 results × 8 queries × 12 runs/month) | ~$4.80 |
 | Firecrawl | Optional fallback only — well within free tier | $0 |
 | Claude Sonnet 4.6 | ~400 new jobs/run × 3/week × 4 weeks; prompt caching ~90% reduction | ~$2–4 |
 | Playwright | Local Chromium — free | $0 |
-| AllJobs / Drushim / Greenhouse / Lever | Direct HTTP + free JSON API | $0 |
+| AllJobs / Drushim / Greenhouse / Lever | Direct HTTP + free JSON API — free | $0 |
 | Telegram Bot API | Free | $0 |
 | systemd local | No cloud | $0 |
 | **Total** | | **~$7–9/mo** |
 
-Cost basis: 50 LinkedIn results × 8 role queries × 12 runs/month (Sun/Tue/Thu) = 4,800 Apify
-results/month.
+> Cost basis: 50 LinkedIn results × 8 role queries × 12 runs/month (Sun/Tue/Thu) = 4,800 Apify results/month.
 
-Apify free credit: The $5 free platform credit covers ~1 month at $4.80/month, then $4.80/month
-ongoing.
+Savings vs v1 (daily, Bright Data, Sonnet, no caching): **~$70–95/month**.
 
-Model: `claude-sonnet-4-6` for active job search. Swap to `claude-haiku-4-5` in `.env` once
-search winds down to reduce cost to ~$0.60/month. Reserve Opus for v2 Outreach Agent only.
+**Apify free credit:** The $5 free platform credit covers ~1 month at $4.80/month, then $4.80/month ongoing.
+**Total monthly estimate: ~$7–9/month** (Apify $4.80 + Sonnet $2–4 + Firecrawl $0). Switch `CLAUDE_SCORING_MODEL` to `claude-haiku-4-5` once your search winds down to drop to ~$5.50/month.
+
+**Model:** `claude-sonnet-4-6` for active job search. Swap to `claude-haiku-4-5` in `.env` once search winds down to reduce cost to ~$0.60/month. Reserve Opus for v2 Outreach Agent only.
 
 ---
 
-## 16. Resilience & Downtime Handling
+## 17. RESILIENCE & DOWNTIME HANDLING
 
 ### What happens if the system is down
 
 | Scenario | Behaviour |
-|----------|---------|
-| Machine off at 08:00 Mon | systemd `Persistent=true` — run fires immediately on next boot. Results arrive late, not lost. |
+|---|---|
+| Machine off at 08:00 Sun/Tue/Thu | systemd `Persistent=true` — run fires immediately on next boot. Results arrive late, not lost. Orchestrator detects the delay and sends Telegram alert. **Note:** if machine was off across multiple scheduled times, systemd fires one catch-up run only. Multiple same-day runs seen in production (Jun 17) were caused by catch-up + manual runs. No code change needed — documented in TICKETS.md. |
 | Machine reboots mid-run | Partial run leaves no corruption — all DB writes use `INSERT OR IGNORE`. Next boot triggers a fresh complete run. |
 | Apify down | That source skipped; other 4 sources run normally. Telegram digest notes the gap. |
 | Internet down at run time | Startup validator catches it (Telegram ping fails). Run logged to `errors.log`. Persistent timer retries on next boot. |
@@ -1991,7 +2026,6 @@ search winds down to reduce cost to ~$0.60/month. Reserve Opus for v2 Outreach A
 | Unhandled crash | Orchestrator `try/except` catches it → Telegram alert sent → failed run written to DB. |
 
 ### Backup strategy
-
 ```bash
 # Manual: python main.py backup
 # Copies data/il-job-scraper.db → /path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db
@@ -2003,30 +2037,19 @@ ExecStartPost=/home/igalv/il-job-scraper/.venv/bin/python main.py backup
 
 ---
 
-## 17. v2 / v3 Roadmap
+## 18. V2 / V3 ROADMAP
 
-These are not in scope for v1. Documented here so the DB schema and architecture remain
-forward-compatible.
+These are **not in scope for v1**. Documented here so the DB schema and architecture remain forward-compatible.
 
 ### V2 — Outreach & CV Matching
-
-- **Outreach Agent (Sub-Agent 5):** Scrape LinkedIn contacts at target companies
-  (DevOps/QA/Jira employees). Generate personalised English connection request drafts via Claude.
-  Uses `contacts` and `outreach_drafts` tables already in the DB schema.
-- **CV Matching Agent (Sub-Agent 6):** Parse a provided CV, compare against each job description,
-  output match score + gap analysis ("You match 85% — missing: Terraform"). Re-ranks dashboard
-  by personal fit rather than generic relevance.
-- **Resume Tailor Agent:** Given a specific job URL, rewrites your CV bullet points to match the
-  job description. One-shot per application, not part of the scheduled run.
-- **Alert Agent (refactor):** Extract Telegram notifications into a dedicated agent so additional
-  channels (email, Slack, desktop) can be added without touching enrichment logic.
-- **Telegram inline buttons:** [Applied] [Skip] [Save] buttons on each job in the digest. Needs
-  a Telegram webhook or polling loop.
-- **Company auto-discovery:** Restore the Discovery Agent — scrape Startup Nation Central +
-  Glassdoor Israel weekly, fuzzy-dedup against existing list, cap at 200 companies.
+- **Outreach Agent (Sub-Agent 5):** Scrape LinkedIn contacts at target companies (DevOps/QA/Jira employees). Generate personalised English connection request drafts via Claude. Uses `contacts` and `outreach_drafts` tables already in the DB schema.
+- **CV Matching Agent (Sub-Agent 6):** Parse a provided CV, compare against each job description, output match score + gap analysis ("You match 85% — missing: Terraform"). Re-ranks dashboard by personal fit rather than generic relevance.
+- **Resume Tailor Agent:** ✓ Implemented in v1.0 as `python main.py tailor`. See Section 5.6.
+- **Alert Agent (refactor):** Extract Telegram notifications into a dedicated agent so additional channels (email, Slack, desktop) can be added without touching enrichment logic.
+- **Telegram inline buttons:** [Applied] [Skip] [Save] buttons on each job in the digest. Needs a Telegram webhook or polling loop.
+- **Company auto-discovery:** Restore the Discovery Agent — scrape Startup Nation Central + Glassdoor Israel weekly, fuzzy-dedup against existing list, cap at 200 companies.
 
 ### V2 — Containerization
-
 When ready, the Docker setup is straightforward:
 
 ```dockerfile
@@ -2058,23 +2081,17 @@ docker compose up -d
 # APScheduler (already in deps) handles Sun/Tue/Thu 08:00 scheduling inside the container.
 ```
 
-Security model unchanged — keys remain in local `.env` via volume mount, never baked into the
-image.
+Security model unchanged — keys remain in local `.env` via volume mount, never baked into the image.
 
 ### V3 — Intelligence Layer
-
-- **Interview Prep Agent:** Given company + role, generates likely interview questions from the
-  job description + your background. On-demand, not scheduled.
-- **Market Trend Agent:** Weekly analysis of which roles are growing/shrinking, which companies
-  are hiring most, salary signals from job descriptions. Pure SQLite aggregation + Claude summary.
-- **Glassdoor / Jobnet scrapers:** Add as drop-in board scrapers alongside AllJobs/Drushim —
-  same pattern, minimal new code.
-- **Web UI:** FastAPI + React dashboard (reuse DevOps Study Hub stack) for browsing, filtering,
-  and marking jobs from a browser instead of the terminal.
+- **Interview Prep Agent:** Given company + role, generates likely interview questions from the job description + your background. On-demand, not scheduled.
+- **Market Trend Agent:** Weekly analysis of which roles are growing/shrinking, which companies are hiring most, salary signals from job descriptions. Pure SQLite aggregation + Claude summary.
+- **Glassdoor / Jobnet scrapers:** Add as drop-in board scrapers alongside AllJobs/Drushim — same pattern, minimal new code.
+- **Web UI:** FastAPI + React dashboard (reuse DevOps Study Hub stack) for browsing, filtering, and marking jobs from a browser instead of the terminal.
 
 ---
 
-## 18. Quick Start (after build)
+## 19. QUICK START (after build)
 
 ```bash
 # 0. Verify gh credentials (should already be set from DevOps-Study-Hub)
@@ -2100,6 +2117,7 @@ python main.py verify-lever
 
 # 6. Verify LinkedIn search URLs return Israel results (open each in incognito first)
 python main.py verify-linkedin
+
 
 # 7. Test Telegram
 python main.py telegram --test
@@ -2127,60 +2145,4 @@ systemctl list-timers il-job-scraper.timer
 
 ---
 
-## Appendix A: Build History (all phases complete — archived)
-
-### Phase 1 — Foundation
-
-1. Project scaffold (`uv init`, all folders, `.env.example`, `README.md`) + create
-   `.claude/settings.json` (auto-approval rules from Section 0.5) + initial `.gitignore` commit
-2. SQLite schema + migrations (`db.py`) — including v2 placeholder tables
-3. Config loaders (YAML files)
-4. Pydantic models (`JobPosting`, `RunSummary`)
-5. Logging setup (`errors.log` + structured console)
-6. Startup validator (`startup_check.py`) — env vars, Telegram, Apify, DB, Playwright
-
-### Phase 2 — MCP Wrappers & Playwright
-
-7. Firecrawl MCP wrapper (optional — gracefully skipped if no API key)
-8. Apify MCP wrapper for LinkedIn Jobs Actor
-9. Shared Playwright helper (`scrapers/playwright_scraper.py`) — browser lifecycle, semaphore(5)
-
-### Phase 3 — Scrapers
-
-10. `scrapers/utils.py` — `parse_relative_date()` with English + Hebrew support
-11. AllJobs scraper (httpx → Playwright fallback; uses `parse_relative_date`)
-12. Drushim scraper (httpx → Playwright fallback; uses `parse_relative_date`)
-
-### Phase 4 — Agents
-
-13. Careers Agent (Playwright primary → httpx → Firecrawl optional → skip; respects
-    `linkedin_only`)
-14. LinkedIn Agent (8 Israel-wide role queries, client-side company filter, retry logic)
-15. ATS Agent (runs Greenhouse + Lever scrapers concurrently)
-16. Enrichment Agent (dedup → geo → seniority → score new-only with prompt caching →
-    `rank_score` → expiry → DB write)
-17. Orchestrator (startup check, asyncio coordination, failure alert, run record with cost
-    estimate)
-
-### Phase 5 — Interface & Notifications
-
-18. Telegram notifier (instant alert + digest with cost + expired count + failure alert)
-19. Rich terminal dashboard (sorted by `rank_score`)
-20. CSV exporter + diff logic
-21. CLI (`main.py`) — all commands including stats, `--score-min`, backup, cleanup,
-    verify-greenhouse, verify-lever
-
-### Phase 6 — Deployment & Tests
-
-22. systemd service + timer (`Sun,Tue,Thu *-*-* 08:00:00`) in `systemd/`
-23. Unit tests — all 58 unit tests across `test_seniority_filter.py`, `test_geo.py`,
-    `test_enrichment.py`, `test_db.py`, `test_telegram.py`, `test_startup.py`, `test_cli.py`
-24. Integration tests — all 33 integration tests across `test_careers_agent.py`,
-    `test_linkedin_agent.py`, `test_job_boards_scrapers.py`, `test_orchestrator.py`
-25. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all
-    87 tests pass, 0 failures
-
----
-
-*Living spec — update this document whenever the codebase changes. Last updated: v6.23.
-Repo: github.com/igalhub/il-job-scraper.*
+*Living spec — update this document whenever the codebase changes. Last updated: v6.26. Repo: github.com/igalhub/il-job-scraper.*
