@@ -131,7 +131,7 @@ async def run(
 
         # Run source agents
         if single_agent == "careers" or single_agent is None:
-            careers_jobs = await careers_agent.run(companies, timeout=timeout)
+            careers_jobs = await careers_agent.run(companies, timeout=timeout, dry_run=dry_run)
             all_jobs.extend(careers_jobs)
             sources["careers_page"] = len(careers_jobs)
 
