@@ -1,9 +1,10 @@
-# IL Job Scraper — Living Spec v6.27
+# IL Job Scraper — Living Spec v6.28
 > **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
 > Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
-> v6.27 changes: RuntimeWarning mock leaks fixed in test_cli.py (send_test_ping + analyser_agent.run patched at import boundary instead of asyncio.run). dry_run guard added to careers_agent._scrape_one — skips increment_company_failures when dry_run=True to prevent operational mutations during test runs. 1 regression test added. Test count 279→280.
+> v6.28 changes: test_careers_agent.py count corrected to 12 (was 9 — actual file has 11 pre-existing + 1 dry-run regression = 12).
+> v6.27 changes: Mock leak fixes (test_cli.py — AsyncMock for send_test_ping, analyser_agent.run). Dry-run guard added (careers_agent + orchestrator skip increment_company_failures when dry_run=True). 1 regression test. Test count 279→280.
 > v6.26 changes: Test count 214→279 (255→279, 24 new regression tests for P0/P1 fixes). P2 triple-run documented — Persistent=true catch-up behaviour, no code change, tracked in TICKETS.md.
-> v6.25 changes: P0 — LinkedIn URL normalisation (_normalize_linkedin_url strips query params before dedup/DB write). P0 — Seniority filter root cause fixed (classify_role() added; role_category was always empty so filter was never applied). P0 — Careers page title extraction fixed (_anchor_title(), _NAV_PHRASES blocklist, _MAX_TITLE_LEN=120). P1 — Datetime timezone crash guarded. P1 — Work mode mapping fixed (LINKEDIN_WORK_MODE_MAP reads workplaceType from actor response). Test count 255→279 (24 new regression tests).
+> v6.25 changes: P0 — LinkedIn URL normalisation (_normalize_linkedin_url strips query params before dedup/DB write). P0 — Seniority filter root cause fixed (classify_role() added; role_category was always empty so filter was never applied). P0 — Careers page title extraction fixed (_anchor_title(), _NAV_PHRASES blocklist, _MAX_TITLE_LEN=120). P1 — Datetime timezone crash guarded. P1 — Work mode mapping fixed (LINKEDIN_WORK_MODE_MAP reads workplaceType from actor response). Test count 255→279 (24 new regression tests) → 280 (+1 dry-run guard).
 > v6.24 changes: Section 0.4 — spec update rule strengthened: docs/SPEC.md updated in same commit as code, never diverge. Specific update checklist added.
 > v6.23 changes: Section 12 — 9 new test_telegram.py stubs added (tailor completion + HTML escaping). 2 new test_cli.py stubs added (--open flag). Changelog starting count corrected 204→206.
 > v6.22 changes: QA-gate regression + coverage tests. HTML injection fixes in send_tailor_complete (title/company/filename/url/output_path escaped). Falsy-zero score fix. FileNotFoundError guard on xdg-open. 8 new tests (test_telegram.py + test_cli.py). Test count 206→214.
@@ -422,7 +423,7 @@ il-job-scraper/
 │   │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
 │   │   └── test_cli.py                # 14 tests
 │   ├── integration/
-│   │   ├── test_careers_agent.py      #  9 tests
+│   │   ├── test_careers_agent.py
 │   │   ├── test_linkedin_agent.py
 │   │   ├── test_job_boards_scrapers.py
 │   │   └── test_orchestrator.py       #  8 tests
@@ -671,6 +672,7 @@ Scrape each active company's careers page (skipped for `linkedin_only` companies
 
 **Concurrency:** `asyncio.Semaphore(5)` — max 5 companies simultaneously
 **Playwright pages:** `asyncio.Semaphore(5)` — 30GB RAM confirmed, 5 concurrent pages safe
+**Dry-run guard:** `_scrape_one()` and `run()` accept `dry_run: bool = False`. When `True`, `increment_company_failures()` is skipped on total scrape failure — prevents auto-flip to `linkedin_only` during test/dry runs.
 **Rate limiting:** 2–3s random delay between companies
 **User-Agent:** rotate via `fake-useragent` on every httpx request
 
@@ -678,9 +680,6 @@ Scrape each active company's careers page (skipped for `linkedin_only` companies
 - `_anchor_title()` — prefers heading children (`h1`–`h4`) over full anchor `.get_text()`; prevents location/department concatenation
 - `_NAV_PHRASES` blocklist — drops anchors whose text matches navigation phrases (e.g. "Learn More", "Apply Now", "View All")
 - `_MAX_TITLE_LEN = 120` — drops strings longer than 120 chars (concatenation artifact)
-
-**`--dry-run` guard:**
-`_scrape_one()` accepts `dry_run: bool = False`. When `True`, `increment_company_failures()` is skipped on total failure — prevents the auto-flip to `linkedin_only` (at 3 failures) from triggering during test/dry runs.
 
 ### 5.3 LinkedIn Agent (`linkedin_agent.py`)
 Uses Apify Actor `curious_coder/linkedin-jobs-scraper` — no direct LinkedIn requests made.
@@ -1436,7 +1435,7 @@ tests/
 │   ├── test_startup.py            # 4 tests — env vars, DB write, Playwright
 │   └── test_cli.py                # 14 tests
 ├── integration/
-│   ├── test_careers_agent.py      #  9 tests — includes dry_run guard regression
+│   ├── test_careers_agent.py
 │   ├── test_linkedin_agent.py
 │   ├── test_job_boards_scrapers.py
 │   └── test_orchestrator.py       #  8 tests — pipeline coordination, failure handling
@@ -1732,7 +1731,7 @@ def test_tailor_open_flag_filenotfounderror_warns():
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# test_careers_agent.py  (9 tests — integration)
+# test_careers_agent.py  (12 tests — integration)
 # ─────────────────────────────────────────────────────────────────────────────
 
 async def test_firecrawl_success():
@@ -1758,9 +1757,6 @@ async def test_playwright_browser_reused_across_pages():
 
 async def test_careers_timeout_respected():
     """Mock page hangs beyond timeout → TimeoutError caught, company skipped"""
-
-async def test_dry_run_skips_increment_company_failures():
-    """dry_run=True: all strategies fail → increment_company_failures NOT called"""
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1983,7 +1979,7 @@ Complete each phase fully before proceeding.
 22. systemd service + timer (`Sun,Tue,Thu *-*-* 08:00:00`) in `systemd/`
 23. Unit tests — all unit tests across test_seniority_filter.py, test_geo.py, test_enrichment.py, test_db.py, test_telegram.py, test_startup.py, test_cli.py
 24. Integration tests — all 33 integration tests across test_careers_agent.py, test_linkedin_agent.py, test_job_boards_scrapers.py, test_orchestrator.py
-25. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all tests pass (279+ as of v6.26), 0 failures
+25. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all tests pass (280+ as of v6.27), 0 failures
 
 ---
 
@@ -2145,4 +2141,4 @@ systemctl list-timers il-job-scraper.timer
 
 ---
 
-*Living spec — update this document whenever the codebase changes. Last updated: v6.26. Repo: github.com/igalhub/il-job-scraper.*
+*Living spec — update this document whenever the codebase changes. Last updated: v6.28. Repo: github.com/igalhub/il-job-scraper.*
