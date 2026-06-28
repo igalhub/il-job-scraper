@@ -24,6 +24,33 @@ SOURCE = "careers_page"
 _ua = UserAgent()
 _sem = asyncio.Semaphore(5)
 
+_NAV_PHRASES = frozenset({
+    "learn more", "apply", "apply now", "view job", "see more",
+    "read more", "click here", "view position", "see job", "open role",
+})
+_MAX_TITLE_LEN = 120
+
+
+def _anchor_title(anchor) -> str:
+    """Extract title text from an anchor element without concatenating metadata children.
+
+    Greenhouse-style pages nest location and department spans inside the same anchor
+    as the title. Taking get_text() on the anchor concatenates all of them. Instead:
+    1. Prefer a heading child (h1–h5) — most reliable signal of a title element.
+    2. Fall back to the first direct child element's text, which is usually the title
+       on pages where job title is listed before department/location.
+    3. Last resort: full anchor text (existing behaviour) — still filtered by
+       _MAX_TITLE_LEN so concatenated metadata strings don't reach the DB.
+    """
+    from bs4 import Tag
+    heading = anchor.select_one("h1, h2, h3, h4, h5")
+    if heading:
+        return heading.get_text(strip=True)
+    child_elements = [c for c in anchor.children if isinstance(c, Tag)]
+    if child_elements:
+        return child_elements[0].get_text(strip=True)
+    return anchor.get_text(strip=True)
+
 
 def _extract_jobs_from_html(html: str, company_name: str, base_url: str) -> list[JobPosting]:
     """
@@ -56,8 +83,13 @@ def _extract_jobs_from_html(html: str, company_name: str, base_url: str) -> list
             )
             if not title_el:
                 continue
-            title = title_el.get_text(strip=True)
-            if not title or len(title) < 3 or is_hebrew_title(title):
+            if title_el.name == "a":
+                title = _anchor_title(title_el)
+            else:
+                title = title_el.get_text(strip=True)
+            if not title or len(title) < 3 or len(title) > _MAX_TITLE_LEN:
+                continue
+            if is_hebrew_title(title) or title.lower() in _NAV_PHRASES:
                 continue
 
             link_el = item if item.name == "a" else item.select_one("a[href]")
