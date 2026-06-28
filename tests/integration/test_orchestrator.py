@@ -353,3 +353,33 @@ async def test_degraded_balance_api_run_continues(tmp_db: Path) -> None:
 
     assert summary.status == "success"
     mock_careers.assert_called_once()
+
+
+# ── ILS-020: Bug fixes from June 17th production logs ─────────────────────
+
+def test_check_missed_runs_handles_naive_datetime() -> None:
+    """_check_missed_runs must not raise when last_run_at is a tz-naive ISO string.
+
+    Production bug (Jun 17): TypeError when subtracting naive from aware datetime.
+    Guard: if last_dt.tzinfo is None, replace with UTC.
+    """
+    from agents.orchestrator import _check_missed_runs
+
+    naive_ts = (datetime.now(timezone.utc) - timedelta(hours=20)).strftime("%Y-%m-%dT%H:%M:%S")
+    settings = {"schedule": {"run_days": ["sunday", "tuesday", "thursday"]},
+                "expiry": {"missed_runs_threshold": 3}}
+    with patch("agents.orchestrator.get_last_successful_run", return_value=naive_ts):
+        missed, _ = _check_missed_runs(None, settings)  # type: ignore[arg-type]
+    assert missed == 0
+
+
+def test_check_missed_runs_handles_aware_datetime() -> None:
+    """_check_missed_runs works with the normal case: tz-aware ISO string from isoformat()."""
+    from agents.orchestrator import _check_missed_runs
+
+    aware_ts = (datetime.now(timezone.utc) - timedelta(hours=20)).isoformat()
+    settings = {"schedule": {"run_days": ["sunday", "tuesday", "thursday"]},
+                "expiry": {"missed_runs_threshold": 3}}
+    with patch("agents.orchestrator.get_last_successful_run", return_value=aware_ts):
+        missed, _ = _check_missed_runs(None, settings)  # type: ignore[arg-type]
+    assert missed == 0

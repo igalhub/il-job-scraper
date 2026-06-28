@@ -1,7 +1,7 @@
 # TICKETS — IL Job Scraper
 
 This file tracks completed work and planned improvements.
-All 214 tests must pass before any ticket is marked DONE.
+All 279 tests must pass before any ticket is marked DONE.
 
 Change process: `git checkout -b feature/<name>` → implement + tests →
 `pytest tests/ -v --tb=short` → merge to main → update CLAUDE.md if needed.
@@ -360,6 +360,54 @@ independent runner — the only safety net is a local `pytest` run before commit
 
 ---
 
+### ILS-020 — Production bug fixes (June 17th logs)
+
+**Status:** DONE
+**Priority:** P0/P1
+
+**Bugs fixed:**
+
+**P0 — LinkedIn URL dedup** (`agents/linkedin_agent.py`)
+The Apify actor appends tracking parameters (`position=`, `refId=`, `trackingId=`) that differ
+across queries. The same job arrived with different URLs, bypassing `INSERT OR IGNORE` dedup and
+firing duplicate Telegram alerts. Fix: `_normalize_linkedin_url()` strips all query params before
+dedup and DB write.
+
+**P0 — Seniority filter not working** (`agents/enrichment_agent.py`)
+`apply_seniority` had `if job.role_category and not seniority_passes(...)`. Since `role_category`
+defaults to `""` and was never set in the pipeline, the guard was always falsy and seniority
+filtering never ran. Senior DevOps/SRE jobs passed through and scored ≥0.7. Fix: added
+`classify_role()` which matches job titles against keywords from `roles.yaml`; `apply_seniority`
+calls it to populate `role_category` when empty.
+
+**P0 — Careers page title extraction** (`agents/careers_agent.py`)
+In the anchor-fallback scraping path, `title_el = item` (the whole anchor), so `get_text()`
+concatenated all child elements including location and department. "Learn More" nav anchors also
+passed through. Fix: `_anchor_title()` prefers a heading child, then falls back to first child
+element; added `_NAV_PHRASES` blocklist and `_MAX_TITLE_LEN = 120` filter.
+
+**P1 — Datetime timezone crash** (`agents/orchestrator.py`)
+`_check_missed_runs` could crash with `TypeError: can't subtract offset-naive and offset-aware
+datetimes` if `last_run_at` was stored as a naive ISO string. The code already had the guard
+(`if last_dt.tzinfo is None: last_dt = last_dt.replace(tzinfo=timezone.utc)`) — added regression
+tests to prevent re-introduction.
+
+**P1 — Work mode Unknown for LinkedIn jobs** (`agents/linkedin_agent.py`)
+`LINKEDIN_WORK_MODE_MAP` was defined but never used. The Apify actor returns `workplaceType`
+("1"=On-site, "2"=Remote, "3"=Hybrid). Fix: `_parse_linkedin_item` now reads `workplaceType` and
+maps it through `LINKEDIN_WORK_MODE_MAP`.
+
+**P2 — Triple runs June 17** (systemd/il-job-scraper.timer)
+Root cause: `Persistent=true` in the systemd timer causes catch-up runs when the machine comes
+back online after downtime during a scheduled window. The three runs on June 17 (09:51, 10:12,
+11:01) were likely: one catch-up for a missed Sunday run + one or two manual reruns. No code
+change — documented here. If catch-up runs are unwanted, remove `Persistent=true`; if they're
+acceptable, the application-level missed-run detection (ILS-011) already alerts on gaps.
+
+**Test delta:** 255 → 279 (24 new tests)
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -383,3 +431,4 @@ independent runner — the only safety net is a local `pytest` run before commit
 | ILS-017 | Pre-publish security audit (user-only) | DONE |
 | ILS-018 | .gitignore review | DONE |
 | ILS-019 | CI pipeline | DONE |
+| ILS-020 | Production bug fixes (June 17th logs) | DONE |

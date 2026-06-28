@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from agents.linkedin_agent import _parse_linkedin_item, run as linkedin_run
+from agents.linkedin_agent import _normalize_linkedin_url, _parse_linkedin_item, run as linkedin_run
 
 SAMPLE_ITEMS = [
     {
@@ -50,8 +50,8 @@ def test_parse_linkedin_item_rejects_unknown_company() -> None:
     assert job is None
 
 
-def test_parse_linkedin_work_mode_defaults_unknown() -> None:
-    # Actor search results don't expose work mode; enrichment parses from description
+def test_parse_linkedin_work_mode_defaults_unknown_when_no_field() -> None:
+    # Item with no workplaceType field → Unknown; resolve_geo will attempt keyword match
     item = SAMPLE_ITEMS[0]
     job = _parse_linkedin_item(item, COMPANY_NAMES)
     assert job is not None
@@ -212,3 +212,60 @@ async def test_no_failures_no_alert() -> None:
         await linkedin_run(timeout=5)
 
     mock_send.assert_not_called()
+
+
+# ── ILS-020: Bug fixes from June 17th production logs ─────────────────────
+
+def test_normalize_linkedin_url_strips_tracking_params() -> None:
+    url = "https://il.linkedin.com/jobs/view/1234567?position=3&refId=abc&trackingId=xyz"
+    assert _normalize_linkedin_url(url) == "https://il.linkedin.com/jobs/view/1234567"
+
+
+def test_normalize_linkedin_url_preserves_base_url() -> None:
+    url = "https://il.linkedin.com/jobs/view/9999"
+    assert _normalize_linkedin_url(url) == url
+
+
+def test_normalize_linkedin_url_strips_fragment() -> None:
+    url = "https://il.linkedin.com/jobs/view/9999?foo=bar#section"
+    assert _normalize_linkedin_url(url) == "https://il.linkedin.com/jobs/view/9999"
+
+
+def test_parse_linkedin_item_normalizes_tracking_url() -> None:
+    """Same job with different tracking params → same normalized URL."""
+    base = "https://il.linkedin.com/jobs/view/111"
+    item_a = {**SAMPLE_ITEMS[0], "link": f"{base}?position=1&refId=AAA&trackingId=T1"}
+    item_b = {**SAMPLE_ITEMS[0], "link": f"{base}?position=5&refId=BBB&trackingId=T2"}
+    job_a = _parse_linkedin_item(item_a, COMPANY_NAMES)
+    job_b = _parse_linkedin_item(item_b, COMPANY_NAMES)
+    assert job_a is not None and job_b is not None
+    assert job_a.job_url == job_b.job_url == base
+
+
+def test_parse_linkedin_item_extracts_work_mode_hybrid() -> None:
+    item = {**SAMPLE_ITEMS[0], "workplaceType": "3"}
+    job = _parse_linkedin_item(item, COMPANY_NAMES)
+    assert job is not None
+    assert job.work_mode == "Hybrid"
+
+
+def test_parse_linkedin_item_extracts_work_mode_remote() -> None:
+    item = {**SAMPLE_ITEMS[0], "workplaceType": "2"}
+    job = _parse_linkedin_item(item, COMPANY_NAMES)
+    assert job is not None
+    assert job.work_mode == "Remote"
+
+
+def test_parse_linkedin_item_extracts_work_mode_in_office() -> None:
+    item = {**SAMPLE_ITEMS[0], "workplaceType": "1"}
+    job = _parse_linkedin_item(item, COMPANY_NAMES)
+    assert job is not None
+    assert job.work_mode == "In Office"
+
+
+def test_parse_linkedin_item_work_type_fallback_field() -> None:
+    """workType field (alternate actor schema) also maps correctly."""
+    item = {**SAMPLE_ITEMS[0], "workType": "3"}
+    job = _parse_linkedin_item(item, COMPANY_NAMES)
+    assert job is not None
+    assert job.work_mode == "Hybrid"

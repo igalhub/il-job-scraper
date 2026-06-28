@@ -9,7 +9,7 @@ import httpx
 import pytest
 import respx
 
-from agents.careers_agent import run as careers_run
+from agents.careers_agent import _anchor_title, _extract_jobs_from_html, run as careers_run
 from storage.models import JobPosting
 
 SAMPLE_HTML = """<!DOCTYPE html>
@@ -136,3 +136,80 @@ async def test_both_fail_logs_and_continues(monkeypatch: pytest.MonkeyPatch) -> 
             timeout=5,
         )
     assert isinstance(jobs, list)
+
+
+# ── ILS-020: Bug fixes from June 17th production logs ─────────────────────
+
+from bs4 import BeautifulSoup  # noqa: E402
+
+
+def test_extract_jobs_filters_learn_more_nav_text() -> None:
+    """Anchor with href containing 'job' but text 'Learn More' must be discarded."""
+    html = """<html><body>
+      <ul>
+        <li><a href="https://bigpanda.io/jobs/devops-1">Learn More</a></li>
+        <li><a href="https://bigpanda.io/jobs/devops-2">DevOps Engineer</a></li>
+      </ul>
+    </body></html>"""
+    jobs = _extract_jobs_from_html(html, "BigPanda", "https://bigpanda.io")
+    titles = [j.title for j in jobs]
+    assert "Learn More" not in titles
+    assert "DevOps Engineer" in titles
+
+
+def test_extract_jobs_filters_apply_now_nav_text() -> None:
+    """'Apply Now' anchor text must also be filtered."""
+    html = """<html><body>
+      <a href="https://example.com/career/1">Apply Now</a>
+      <a href="https://example.com/career/2">Platform Engineer</a>
+    </body></html>"""
+    jobs = _extract_jobs_from_html(html, "ExampleCo", "https://example.com")
+    titles = [j.title for j in jobs]
+    assert "Apply Now" not in titles
+
+
+def test_extract_jobs_anchor_heading_child_used_for_title() -> None:
+    """Anchor with heading child — title is heading text, not all descendant text."""
+    html = """<html><body>
+      <a href="https://wiz.io/jobs/1">
+        <h3>DevOps Engineer</h3>
+        <span>Engineering/DevOps</span>
+        <span>Tel Aviv</span>
+      </a>
+    </body></html>"""
+    jobs = _extract_jobs_from_html(html, "Wiz", "https://wiz.io")
+    assert any(j.title == "DevOps Engineer" for j in jobs), \
+        f"Expected 'DevOps Engineer', got: {[j.title for j in jobs]}"
+
+
+def test_extract_jobs_long_concatenated_title_discarded() -> None:
+    """Title longer than 120 chars (metadata concatenation) must be discarded."""
+    long_title = "Ramat-Gan, IsraelEngineeringSenior DevOps Engineer and Cloud Infrastructure Lead"
+    assert len(long_title) <= 120, "test setup: adjust if needed"
+    # Craft one that IS too long
+    very_long = "A" * 121
+    html = f"""<html><body>
+      <a href="https://aquasec.com/jobs/1">{very_long}</a>
+    </body></html>"""
+    jobs = _extract_jobs_from_html(html, "Aqua", "https://aquasec.com")
+    assert all(len(j.title) <= 120 for j in jobs)
+
+
+def test_anchor_title_prefers_heading_child() -> None:
+    """_anchor_title should return heading child text, not full anchor text."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/1"><h3>Site Reliability Engineer</h3><span>Engineering</span></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Site Reliability Engineer"
+
+
+def test_anchor_title_falls_back_to_first_child() -> None:
+    """No heading — use first child element text."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/2"><span>Platform Engineer</span><span>R&D</span><span>TLV</span></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Platform Engineer"
