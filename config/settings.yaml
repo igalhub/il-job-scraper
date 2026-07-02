@@ -13,6 +13,9 @@ geo:
 sources:
   linkedin: false  # TEMPORARY: Apify limit reached, resets 2026-07-17
 
+backup:
+  path: "/path/to/backup/il-job-scraper"
+
 scraping:
   max_concurrent_companies: 5
   max_playwright_pages: 5
