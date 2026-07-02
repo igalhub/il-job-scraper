@@ -114,6 +114,9 @@ async def run(
             raise AbortError(balance_msg)
 
         settings = load_settings()
+        linkedin_enabled = settings.get("sources", {}).get("linkedin", True)
+        if not linkedin_enabled:
+            logger.info("[orchestrator] LinkedIn source disabled — Apify limit reached, resets 2026-07-17")
         missed_count, last_run_at = _check_missed_runs(db_path, settings)
         if missed_count > 0:
             logger.warning("[orchestrator] %d scheduled run(s) missed since %s", missed_count, last_run_at)
@@ -135,7 +138,7 @@ async def run(
             all_jobs.extend(careers_jobs)
             sources["careers_page"] = len(careers_jobs)
 
-        if single_agent == "linkedin" or single_agent is None:
+        if (single_agent == "linkedin" or single_agent is None) and linkedin_enabled:
             if not single_company:  # LinkedIn queries are not per-company
                 # Apify actor takes 2-3 min per query; ignore the page-scraping timeout
                 linkedin_jobs = await linkedin_agent.run(timeout=300)

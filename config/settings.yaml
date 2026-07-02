@@ -10,6 +10,9 @@ geo:
   country: Israel
   preferred_region: central
 
+sources:
+  linkedin: false  # TEMPORARY: Apify limit reached, resets 2026-07-17
+
 scraping:
   max_concurrent_companies: 5
   max_playwright_pages: 5
