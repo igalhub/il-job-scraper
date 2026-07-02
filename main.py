@@ -151,8 +151,12 @@ def backup() -> None:
         typer.echo(f"DB not found at {db}", err=True)
         raise typer.Exit(1)
 
+    from config.loader import load_settings
+    settings = load_settings()
+    default_backup = Path.home() / ".il-job-scraper-backup"
+    backup_dir = Path(settings.get("backup", {}).get("path", str(default_backup)))
+
     ts = datetime.now(timezone.utc).strftime("%Y%m%d")
-    backup_dir = Path("/path/to/backup/il-job-scraper")
     backup_dir.mkdir(parents=True, exist_ok=True)
     dest = backup_dir / f"il-job-scraper_{ts}.db"
     shutil.copy2(str(db), str(dest))
