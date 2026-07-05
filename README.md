@@ -97,7 +97,7 @@ Key sections of `config/settings.yaml`:
 
 ## Test coverage
 
-214 unit and integration tests cover: Apify client, DB CRUD, scoring, enrichment, Telegram notifications, CV tailor, startup check, scrapers, and utilities. All tests run offline — no live API calls in CI.
+280 unit and integration tests cover: Apify client, DB CRUD, scoring, enrichment, Telegram notifications, CV tailor, startup check, scrapers, and utilities. All tests run offline — no live API calls in CI.
 
 **Not covered by automated tests:** AllJobs and Drushim HTML selectors (deferred — selector verification required before enabling those scrapers), and live Apify runs (require real credentials and credits).
 
