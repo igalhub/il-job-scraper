@@ -58,8 +58,10 @@ cp systemd/il-job-scraper.service ~/.config/systemd/user/
 cp systemd/il-job-scraper.timer ~/.config/systemd/user/
 ```
 
-Edit `~/.config/systemd/user/il-job-scraper.service` and update `WorkingDirectory`,
-`EnvironmentFile`, and `ExecStart` to match your clone path and username. Then:
+The unit file uses systemd's `%h` specifier, so no username edit is needed — it
+assumes the repo is cloned to `~/claudecode/projects/il-job-scraper`; edit
+`WorkingDirectory`, `EnvironmentFile`, and `ExecStart` in
+`~/.config/systemd/user/il-job-scraper.service` if you've cloned it elsewhere. Then:
 
 ```bash
 systemctl --user daemon-reload

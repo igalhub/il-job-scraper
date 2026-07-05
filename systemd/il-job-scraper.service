@@ -5,9 +5,9 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-WorkingDirectory=/home/igalv/claudecode/projects/il-job-scraper
-EnvironmentFile=/home/igalv/claudecode/projects/il-job-scraper/.env
-ExecStart=/home/igalv/claudecode/projects/il-job-scraper/.venv/bin/python main.py run --dashboard
-ExecStartPost=/home/igalv/claudecode/projects/il-job-scraper/.venv/bin/python main.py backup
+WorkingDirectory=%h/claudecode/projects/il-job-scraper
+EnvironmentFile=%h/claudecode/projects/il-job-scraper/.env
+ExecStart=%h/claudecode/projects/il-job-scraper/.venv/bin/python main.py run --dashboard
+ExecStartPost=%h/claudecode/projects/il-job-scraper/.venv/bin/python main.py backup
 StandardOutput=journal
 StandardError=journal
