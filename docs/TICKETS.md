@@ -105,21 +105,21 @@ succeed) are invisible — the digest arrives with fewer jobs and no
 indication why.
 
 **Acceptance criteria:**
-- [ ] When one or more Apify keyword queries fail with `ApifyError`,
+- [x] When one or more Apify keyword queries fail with `ApifyError`,
       a notification is sent via the configured channel (Telegram by
       default, but implementation should be channel-agnostic — route
       through a shared `send_alert()` or similar)
-- [ ] The notification includes: which keywords failed, the error type
+- [x] The notification includes: which keywords failed, the error type
       (ApifyError, timeout, HTTP status), and a count of how many
       keywords succeeded vs failed
-- [ ] If ALL keywords fail (e.g. credits fully exhausted), the existing
+- [x] If ALL keywords fail (e.g. credits fully exhausted), the existing
       `_send_failure_alert` path is sufficient — this ticket covers
       partial failures only
-- [ ] Notification is deduplicated per run — one summary alert, not one
+- [x] Notification is deduplicated per run — one summary alert, not one
       per failed keyword
-- [ ] Existing 214 tests still pass; new tests cover the partial-failure
+- [x] Existing 214 tests still pass; new tests cover the partial-failure
       notification path (mocked)
-- [ ] No new external dependencies — use existing Telegram notification
+- [x] No new external dependencies — use existing Telegram notification
       infrastructure
 
 **Implementation note:** accumulate failures in a list during the
@@ -140,15 +140,15 @@ trigger to introduce a thin abstraction now rather than after more
 call sites accumulate.
 
 **Acceptance criteria:**
-- [ ] `notifications/` gets a unified `send_alert(message, level)` and
+- [x] `notifications/` gets a unified `send_alert(message, level)` and
       `send_digest(summary)` interface
-- [ ] Telegram remains the default and only implementation
-- [ ] All existing call sites updated to use the interface
-- [ ] Channel selection driven by config/settings.yaml
+- [x] Telegram remains the default and only implementation
+- [x] All existing call sites updated to use the interface
+- [x] Channel selection driven by config/settings.yaml
       (e.g. `notifications: channels: [telegram]`)
-- [ ] Adding a second channel (e.g. email) in future requires only:
+- [x] Adding a second channel (e.g. email) in future requires only:
       a new implementation file + one config line — no call site changes
-- [ ] All 214 tests still pass; interface is tested with mocks
+- [x] All 214 tests still pass; interface is tested with mocks
 
 ---
 
@@ -163,17 +163,17 @@ with insufficient credits will silently produce zero LinkedIn results
 (or trigger ILS-008 alerts mid-run if that ticket is implemented).
 
 **Acceptance criteria:**
-- [ ] Startup check queries the Apify account balance API before the
+- [x] Startup check queries the Apify account balance API before the
       run starts
-- [ ] If balance is below a configurable threshold
+- [x] If balance is below a configurable threshold
       (config/settings.yaml: `apify: min_balance_usd: 1.0`), the run
       is aborted with a clear error and a Telegram alert
-- [ ] If the Apify API is unreachable, startup check logs a warning
+- [x] If the Apify API is unreachable, startup check logs a warning
       but does not abort (degraded mode — careers/boards scraping
       can still run)
-- [ ] Balance check is fast (< 2s timeout) and does not count against
+- [x] Balance check is fast (< 2s timeout) and does not count against
       Apify usage costs
-- [ ] New tests cover: balance OK, balance below threshold, API
+- [x] New tests cover: balance OK, balance below threshold, API
       unreachable
 
 ---
@@ -189,14 +189,14 @@ alert. The `expiry: missed_runs_threshold` config key exists but is
 not implemented.
 
 **Acceptance criteria:**
-- [ ] On each run, compare the current run timestamp to the previous
+- [x] On each run, compare the current run timestamp to the previous
       run timestamp stored in the DB
-- [ ] If the gap exceeds `missed_runs_threshold` expected intervals
+- [x] If the gap exceeds `missed_runs_threshold` expected intervals
       (currently 3, configurable), send a Telegram alert noting how
       many runs were missed and when the last successful run was
-- [ ] The check runs at the start of each successful run, not as a
+- [x] The check runs at the start of each successful run, not as a
       separate process
-- [ ] Tests cover: gap within threshold (no alert), gap exceeding
+- [x] Tests cover: gap within threshold (no alert), gap exceeding
       threshold (alert), no previous run in DB (first run, no alert)
 
 ---
@@ -215,11 +215,11 @@ Specific known gaps:
 - No trend line (jobs found per run over time)
 
 **Acceptance criteria:**
-- [ ] Dashboard shows per-source job counts for the current run
-- [ ] Dashboard shows estimated cost breakdown:
+- [x] Dashboard shows per-source job counts for the current run
+- [x] Dashboard shows estimated cost breakdown:
       Apify (N runs × $0.006) + Claude API (N tokens × rate)
-- [ ] Dashboard shows last 5 run totals as a simple trend
-- [ ] All existing dashboard tests updated; new tests cover new sections
+- [x] Dashboard shows last 5 run totals as a simple trend
+- [x] All existing dashboard tests updated; new tests cover new sections
 
 ---
 
@@ -233,13 +233,13 @@ cryptic KeyError failures deep in the pipeline rather than a clear
 startup error.
 
 **Acceptance criteria:**
-- [ ] On startup, validate config/settings.yaml against a schema
+- [x] On startup, validate config/settings.yaml against a schema
       (required keys, correct types, value ranges)
-- [ ] Missing required key → clear error message + abort before any
+- [x] Missing required key → clear error message + abort before any
       API calls
-- [ ] Unknown key → warning (not abort — forward compatibility)
-- [ ] Validation runs as part of startup_check.py
-- [ ] Tests cover: valid config, missing required key, wrong type,
+- [x] Unknown key → warning (not abort — forward compatibility)
+- [x] Validation runs as part of startup_check.py
+- [x] Tests cover: valid config, missing required key, wrong type,
       unknown key
 
 ---
@@ -256,11 +256,11 @@ receives the full `seniority_jobs` list. The promised ~80% cost reduction
 on repeat runs (ILS-002) does not happen.
 
 **Acceptance criteria:**
-- [ ] Before calling `score_jobs()`, query the DB for each job's `job_url`
-- [ ] Pass only jobs with no existing DB row to `score_jobs()`
-- [ ] Jobs already in DB skip scoring and retain their stored `relevance_score`
-- [ ] Cost reduction is observable: second run on same data makes 0 API calls
-- [ ] Existing 214 tests still pass; new tests cover the skip-scoring path
+- [x] Before calling `score_jobs()`, query the DB for each job's `job_url`
+- [x] Pass only jobs with no existing DB row to `score_jobs()`
+- [x] Jobs already in DB skip scoring and retain their stored `relevance_score`
+- [x] Cost reduction is observable: second run on same data makes 0 API calls
+- [x] Existing 214 tests still pass; new tests cover the skip-scoring path
 
 ---
 
@@ -295,9 +295,9 @@ before the repo goes public.
 **Problem:** No LICENSE file. Required before the repo goes public.
 
 **Acceptance criteria:**
-- [ ] MIT license file added at repo root
-- [ ] Copyright line: "Copyright (c) 2026 Igal Vexler"
-- [ ] No other files changed
+- [x] MIT license file added at repo root
+- [x] Copyright line: "Copyright (c) 2026 Igal Vexler"
+- [x] No other files changed
 
 ---
 
@@ -311,15 +311,15 @@ This ticket is not delegatable — the same process that could have introduced a
 leak is poorly positioned to catch it.
 
 **Checklist (performed by Igal, not Claude):**
-- [ ] `git log --all --full-history -- .env` returns nothing
-- [ ] `git log --all --full-history -- "data/*.db"` returns nothing
-- [ ] `git log --all --full-history -- "analyses/"` returns nothing
-- [ ] `git log --all --full-history -- "config/profile.yaml"` returns nothing
-- [ ] Full blob scan: `git cat-file --batch-all-objects --batch-check` piped
+- [x] `git log --all --full-history -- .env` returns nothing
+- [x] `git log --all --full-history -- "data/*.db"` returns nothing
+- [x] `git log --all --full-history -- "analyses/"` returns nothing
+- [x] `git log --all --full-history -- "config/profile.yaml"` returns nothing
+- [x] Full blob scan: `git cat-file --batch-all-objects --batch-check` piped
       through a grep for known secret patterns (API key prefixes, token lengths)
-- [ ] Fresh clone to a temp dir, `uv sync`, `python main.py run --dry-run`
+- [x] Fresh clone to a temp dir, `uv sync`, `python main.py run --dry-run`
       completes without errors
-- [ ] CI badge green before flipping repo to public
+- [x] CI badge green before flipping repo to public
 
 ---
 
@@ -331,14 +331,14 @@ leak is poorly positioned to catch it.
 covered by .gitignore.
 
 **Acceptance criteria:**
-- [ ] `uv.lock` is NOT gitignored (should be committed for reproducibility)
-- [ ] `analyses/` is gitignored (generated DOCX outputs)
-- [ ] `new_companies.log` is gitignored
-- [ ] `config/profile.yaml` is gitignored (contains personal CV data)
-- [ ] `data/` (SQLite DB) is gitignored
-- [ ] `.env` is gitignored
-- [ ] `exports/` is gitignored if it exists
-- [ ] Run `git status` on a clean tree after confirming — no untracked sensitive
+- [x] `uv.lock` is NOT gitignored (should be committed for reproducibility)
+- [x] `analyses/` is gitignored (generated DOCX outputs)
+- [x] `new_companies.log` is gitignored
+- [x] `config/profile.yaml` is gitignored (contains personal CV data)
+- [x] `data/` (SQLite DB) is gitignored
+- [x] `.env` is gitignored
+- [x] `exports/` is gitignored if it exists
+- [x] Run `git status` on a clean tree after confirming — no untracked sensitive
       files visible
 
 ---
@@ -352,11 +352,11 @@ covered by .gitignore.
 independent runner — the only safety net is a local `pytest` run before commit.
 
 **Acceptance criteria:**
-- [ ] GitHub Actions workflow at `.github/workflows/ci.yml`
-- [ ] Triggers on push and pull request to `main`
-- [ ] Runs `pytest tests/ -v --tb=short` — all 219 tests must pass
-- [ ] No credentials in the workflow file (all tests are offline)
-- [ ] CI badge added to `README.md`
+- [x] GitHub Actions workflow at `.github/workflows/ci.yml`
+- [x] Triggers on push and pull request to `main`
+- [x] Runs `pytest tests/ -v --tb=short` — all 219 tests must pass
+- [x] No credentials in the workflow file (all tests are offline)
+- [x] CI badge added to `README.md`
 
 ---
 
