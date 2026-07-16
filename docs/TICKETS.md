@@ -528,6 +528,41 @@ doesn't handle). Not fixed here — this entry is investigation-scope only.
 
 ---
 
+### ILS-025 — Design and document PM/Dev/QA role separation
+
+**Status:** TODO
+**Priority:** P3
+
+**Background:** `CLAUDE.md`'s change-process section currently has an uncommitted edit (made and
+confirmed by the project owner) changing:
+
+```
+-No PM/Developer/QA role separation; this project uses direct branch-based development.
++PM/Dev/QA role separation is being adopted (2026-07-16) — design pending, see open handoff docs.
+```
+
+That edit has been deliberately left uncommitted through ILS-021–024 — it's out of scope for each
+of those tickets and was explicitly deferred to its own ticket rather than bundled in. The
+"see open handoff docs" reference in the pending edit does not currently point to any concrete
+design — neither `docs/CC_Handoff_2026-07-16_source-redesign.md` nor any other doc in the repo
+contains a PM/Dev/QA role-separation plan. This ticket needs to produce one, not just find one.
+
+**Scope:**
+- Define what PM/Dev/QA role separation means for this project in practice: who (or which
+  Claude Code session/role) owns ticket acceptance criteria, who implements, who tests adversarially
+  — mirroring the global `~/.claude/CLAUDE.md` "Multi-Ticket Project Workflow" section this user
+  already uses on other projects, adapted for this repo's actual size and solo-maintainer context.
+- Decide whether this replaces or supplements the current "Change process" section (branch → implement
+  + tests → pytest → merge) already in `CLAUDE.md`.
+- Update `CLAUDE.md` with the finalized process in the same commit as this ticket's `TICKETS.md`
+  entry being marked DONE — per this project's own docs-never-diverge-from-process convention.
+
+**Not started.** No design work done yet — this entry exists to formally track the already-pending,
+already-confirmed-intentional `CLAUDE.md` edit so it stops appearing as perpetual uncommitted diff
+noise in `git status` across every future ticket.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -556,3 +591,4 @@ doesn't handle). Not fixed here — this entry is investigation-scope only.
 | ILS-022 | Seniority detection: wider scan window + regex years-of-experience | DONE |
 | ILS-023 | Seniority word-boundary matching (fix substring-within-word false positives) | DONE |
 | ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | TODO |
+| ILS-025 | Design and document PM/Dev/QA role separation | TODO |
