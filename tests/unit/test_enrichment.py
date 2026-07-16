@@ -211,10 +211,15 @@ def test_rank_score_other_region_no_boost() -> None:
 
 
 def test_rank_score_decays_with_age() -> None:
+    # Relative to "now" (not hardcoded absolute dates — those go stale once enough
+    # calendar time passes that both ages fall past the recency_floor clamp, which
+    # made this test silently start asserting 0.5 > 0.5). Both ages here stay well
+    # inside the floor window (floor 0.5 / decay 0.02 per day => ~25 days) so the
+    # comparison is always meaningful regardless of when the suite runs.
     fresh = make_job(region="other", relevance_score=1.0,
-                     posted_date="2026-06-17T08:00:00Z")
+                     posted_date=(datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ"))
     old = make_job(region="other", relevance_score=1.0,
-                   posted_date="2026-06-07T08:00:00Z")  # 10 days ago
+                   posted_date=(datetime.now(timezone.utc) - timedelta(days=11)).strftime("%Y-%m-%dT%H:%M:%SZ"))  # 10 days older
     assert compute_rank_score(fresh) > compute_rank_score(old)
 
 

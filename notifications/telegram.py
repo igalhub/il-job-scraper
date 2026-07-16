@@ -87,8 +87,11 @@ async def send_digest(summary: RunSummary) -> bool:
     except (ValueError, AttributeError):
         date_str = summary.started_at[:16]
 
+    # Show a count line for every source the run actually attempted, including
+    # zero counts — omitting 0-count sources previously hid Greenhouse/Lever
+    # whenever they legitimately found nothing that run.
     sources_line = "  ".join(
-        f"{src}: {count}" for src, count in summary.sources.items() if count > 0
+        f"{src}: {count}" for src, count in summary.sources.items()
     )
 
     cost_str = ""
