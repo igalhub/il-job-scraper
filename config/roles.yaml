@@ -99,28 +99,23 @@ roles:
       - Customer Success Engineer
       - Support Engineer
 
-# Seniority detection signals
+# Seniority detection signals (word-based; numeric years-of-experience phrasing is
+# detected separately by a regex in enrichment_agent.py, not listed here)
 seniority_signals:
   junior:
     - junior
     - associate
     - entry level
-    - "0-2 years"
-    - "1-2 years"
     - graduate
   mid:
     - mid
     - intermediate
-    - "2-5 years"
-    - "3-5 years"
   senior:
     - senior
     - "sr."
     - lead
     - principal
     - staff
-    - "5+ years"
-    - "7+ years"
 
 geolocation:
   country: Israel

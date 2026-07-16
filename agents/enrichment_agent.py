@@ -5,6 +5,7 @@ Steps: dedup → geo-resolve → seniority filter → score (new-only) → rank 
 import json
 import logging
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -166,17 +167,53 @@ def classify_role(title: str) -> str:
     return ""
 
 
-def detect_seniority(title: str, description: str) -> str:
-    text = f"{title} {description[:300]}".lower()
-    junior_signals = ["junior", "associate", "entry level", "0-2 years", "1-2 years", "graduate"]
-    senior_signals = ["senior", "sr.", "lead", "principal", "staff", "5+ years", "7+ years"]
-    mid_signals = ["mid", "intermediate", "2-5 years", "3-5 years"]
+# Years-of-experience phrasing, e.g. "5+ years", "minimum 5 years", "3-5 years of
+# experience", "5 year's hands-on experience". Requires proximity to "experience"/"exp"
+# to avoid matching unrelated year mentions (tenure claims, roadmaps, "X years ago").
+# Known gaps (accepted, not fixed here — see docs/SPEC.md and TICKETS.md ILS-022):
+# word-form numbers ("five years") and "years" without "experience"/"exp" nearby
+# (e.g. "5 years leading platform teams") are not detected.
+_YEARS_EXPERIENCE_RE = re.compile(
+    r"(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\+?\s*years?\'?’?s?\s*"
+    r"(?:[a-z-]+\s+){0,3}(?:experience|exp\b)",
+    re.IGNORECASE,
+)
 
-    if any(s in text for s in senior_signals):
+# Requirements rarely ask for more than ~20 years; higher values are almost always
+# company-tenure boilerplate (e.g. "Backed by nearly 30 years of experience...").
+_MAX_PLAUSIBLE_YEARS = 20
+
+
+def _years_experience_bucket(text: str) -> str | None:
+    best: int | None = None
+    for match in _YEARS_EXPERIENCE_RE.finditer(text):
+        lo = int(match.group(1))
+        if lo > _MAX_PLAUSIBLE_YEARS:
+            continue
+        if best is None or lo > best:
+            best = lo
+    if best is None:
+        return None
+    if best >= 5:
         return "senior"
-    if any(s in text for s in junior_signals):
+    if best >= 2:
+        return "mid"
+    return "junior"
+
+
+def detect_seniority(title: str, description: str) -> str:
+    text = f"{title} {description[:2000]}".lower()
+    signals = load_roles().get("seniority_signals", {})
+    junior_signals = signals.get("junior", [])
+    mid_signals = signals.get("mid", [])
+    senior_signals = signals.get("senior", [])
+    years_bucket = _years_experience_bucket(text)
+
+    if any(s in text for s in senior_signals) or years_bucket == "senior":
+        return "senior"
+    if any(s in text for s in junior_signals) or years_bucket == "junior":
         return "junior"
-    if any(s in text for s in mid_signals):
+    if any(s in text for s in mid_signals) or years_bucket == "mid":
         return "mid"
     return "unknown"  # treated as mid for filtering
 
