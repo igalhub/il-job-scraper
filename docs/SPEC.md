@@ -1,6 +1,7 @@
-# IL Job Scraper — Living Spec v6.28
+# IL Job Scraper — Living Spec v6.29
 > **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
 > Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
+> v6.29 changes (2026-07-16 Cowork session): **Docs correction** — Section 5.4 / file tree / Section 5.2 corrected: AllJobs and Drushim are NOT live (contradicting the prior handoff brief and this spec's own wording) — they've been disabled in `job_boards_agent.run()` since commit `ce96088` (2026-06-17) because their selectors are unverified TODOs; left deferred by owner decision, not re-implemented this session. **Bug fixes:** (1) `orchestrator.py` per-source count loop referenced retired `"comeet"` instead of `"greenhouse"`/`"lever"` — Greenhouse/Lever counts were silently never populated; fixed to `("alljobs", "drushim", "greenhouse", "lever")`. (2) `notifications/telegram.py` digest dropped any 0-count source line (`if count > 0`) — now shows every source the run attempted, including zeros, so a quiet Greenhouse/Lever run is distinguishable from one that never ran. (3) `test_rank_score_decays_with_age` hardcoded absolute June 2026 dates that drifted past the `recency_floor` decay window as of July — both "fresh" and "old" jobs floored to the same 0.5 score, silently defeating the test; rewritten to use `datetime.now(timezone.utc) - timedelta(...)`. **Section 6.3 fixes implemented in full** (nav-phrase two-list filtering `_is_nav_text()`/`_NAV_EXACT`/`_NAV_PREFIXES` replacing flat `_NAV_PHRASES`; `_anchor_title()` explicit decision tree with `> 3` char threshold; `migrate-linkedin-urls` CLI command in `main.py`/`storage/db.py`) — see Section 5.2, 5.4, and CLI command list. Test count 280→297 (17 new regression tests: 1 orchestrator, 1 telegram, 7 careers_agent, 6 db, 2 cli). **Known spec drift not fully audited this session:** per-file test counts elsewhere in this document (e.g. Section 12, Appendix A) were already stale before this session in some cases (e.g. test_orchestrator.py documented as 8 tests, actual pre-session count was already higher) — only counts directly touched by this session's changes were corrected; a full per-file audit is still owed.
 > v6.28 changes: test_careers_agent.py count corrected to 12 (was 9 — actual file has 11 pre-existing + 1 dry-run regression = 12).
 > v6.27 changes: Mock leak fixes (test_cli.py — AsyncMock for send_test_ping, analyser_agent.run). Dry-run guard added (careers_agent + orchestrator skip increment_company_failures when dry_run=True). 1 regression test. Test count 279→280.
 > v6.26 changes: Test count 214→279 (255→279, 24 new regression tests for P0/P1 fixes). P2 triple-run documented — Persistent=true catch-up behaviour, no code change, tracked in TICKETS.md.
@@ -393,7 +394,7 @@ il-job-scraper/
 │   ├── orchestrator.py            # Coordinates all agents via asyncio
 │   ├── careers_agent.py           # Sub-Agent 1: careers pages
 │   ├── linkedin_agent.py          # Sub-Agent 2: LinkedIn via Apify
-│   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever + AllJobs + Drushim
+│   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever (AllJobs/Drushim implemented but disabled — see 5.4)
 │   ├── enrichment_agent.py        # Sub-Agent 4: dedup, geo, seniority, score
 │   └── analyser_agent.py             # On-demand: job fit analysis + CV tailor
 ├── mcp/
@@ -677,8 +678,8 @@ Scrape each active company's careers page (skipped for `linkedin_only` companies
 **User-Agent:** rotate via `fake-useragent` on every httpx request
 
 **Title extraction rules (careers_agent.py):**
-- `_anchor_title()` — prefers heading children (`h1`–`h4`) over full anchor `.get_text()`; prevents location/department concatenation
-- `_NAV_PHRASES` blocklist — drops anchors whose text matches navigation phrases (e.g. "Learn More", "Apply Now", "View All")
+- `_anchor_title()` — explicit decision tree: heading child (`h1`–`h5`) with text > 3 chars → first non-nav child with text > 3 chars → full anchor text fallback. Prevents location/department concatenation. The `> 3` threshold (not `> 2`) is deliberate — `> 2` let location spans like "Tel Aviv" through as titles; rare 3-char real titles (CEO, SRE, CTO) fall through to the full-text fallback, an accepted trade-off.
+- `_is_nav_text()` / `_NAV_EXACT` + `_NAV_PREFIXES` (replaces the old flat `_NAV_PHRASES` set, v6.29) — two-list design: `_NAV_EXACT` matches complete strings only ("learn more", "apply now", "view all jobs", etc.), `_NAV_PREFIXES` matches a small set of punctuated forms ("apply →", "apply >", "apply »"). Deliberately does NOT do bare `"apply"` or `"open role"` substring/prefix matching — that was tried and filtered out real titles ("Terraform Apply Automation Engineer", "Open Roles Manager").
 - `_MAX_TITLE_LEN = 120` — drops strings longer than 120 chars (concatenation artifact)
 
 ### 5.3 LinkedIn Agent (`linkedin_agent.py`)
@@ -728,7 +729,9 @@ Note: the Actor (`curious_coder/linkedin-jobs-scraper`) takes a plain string arr
 **`scrapeCompany: false`** — disables company detail scraping, which adds latency and cost. Company name and location come from the job listing itself.
 
 ### 5.4 Job Boards Agent (`job_boards_agent.py`)
-Runs AllJobs, Drushim, Greenhouse, and Lever scrapers concurrently via `asyncio.gather()`.
+Runs Greenhouse and Lever scrapers concurrently via `asyncio.gather()`.
+
+**AllJobs and Drushim are implemented (`scrapers/alljobs.py`, `scrapers/drushim.py`) but NOT wired into `run()` — deliberately disabled since commit `ce96088` (2026-06-17, the first production run's bug-fix pass).** Their CSS selectors are unverified `# TODO` placeholders never checked against the live sites; Drushim in particular was found to ignore the keyword filter and return all Hebrew admin jobs. This is not a regression to debug — it's unfinished v1.1 work. (Corrected 2026-07-16: a prior handoff/spec revision incorrectly stated these were "reinstated... NOT deferred — they are live"; the code has never called them since that June 17 fix.) Re-enabling requires writing real selectors against the current `drushim.co.il` / `alljobs.co.il` HTML, not just re-adding the `_run_alljobs`/`_run_drushim` calls to the `asyncio.gather()` in `run()`.
 
 **Greenhouse (`scrapers/greenhouse.py`):**
 ```
@@ -1164,6 +1167,11 @@ python main.py cleanup --older-than 90d          # Custom age threshold
 python main.py verify-greenhouse                 # Validate all Greenhouse slugs via public API
 python main.py verify-lever                      # Validate all Lever slugs via public API
 python main.py verify-linkedin                   # Test each LinkedIn search URL returns Israel results
+python main.py migrate-linkedin-urls             # One-shot: strip tracking params from LinkedIn job_url rows
+                                                  # written before _normalize_linkedin_url() applied at write
+                                                  # time. Only source='linkedin' rows with '?' in job_url;
+                                                  # merges relevance_score/rank_score via max() on conflict.
+                                                  # Idempotent. NOT run automatically on startup — one-shot only.
 python main.py backup                            # Copy DB to /path/to/backup/il-job-scraper/il-job-scraper_YYYYMMDD.db
 
 # Company management
@@ -1421,7 +1429,7 @@ journalctl -u il-job-scraper.service -f
 
 ## 12. TESTING SUITE
 
-**Current: 280 tests passing (as of v6.27). Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
+**Current: 297 tests passing (as of v6.29). Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
 
 ### Structure
 ```

@@ -149,7 +149,7 @@ async def run(
             if not single_company:
                 boards_jobs = await job_boards_agent.run(timeout=timeout)
                 all_jobs.extend(boards_jobs)
-                for src in ("alljobs", "drushim", "comeet"):
+                for src in ("alljobs", "drushim", "greenhouse", "lever"):
                     sources[src] = sum(1 for j in boards_jobs if j.source == src)
 
         logger.info("[orchestrator] Total raw jobs collected: %d", len(all_jobs))

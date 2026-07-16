@@ -61,6 +61,43 @@ async def test_run_record_written_on_success(tmp_db: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_sources_summary_includes_greenhouse_and_lever(tmp_db: Path) -> None:
+    """
+    Regression: job_boards_agent results tagged source='greenhouse'/'lever' must be
+    counted into RunSummary.sources. Previously the per-source counting loop only
+    checked ("alljobs", "drushim", "comeet") — a leftover from before Comeet was
+    replaced — so Greenhouse/Lever counts were silently dropped even though the
+    scrapers themselves worked.
+    """
+    boards_jobs = [
+        make_job(1, source="greenhouse", job_url="https://boards-api.greenhouse.io/1"),
+        make_job(2, source="greenhouse", job_url="https://boards-api.greenhouse.io/2"),
+        make_job(3, source="lever", job_url="https://api.lever.co/1"),
+    ]
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=boards_jobs), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock,
+               return_value=(boards_jobs, len(boards_jobs))), \
+         patch("notifications.router.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", new_callable=AsyncMock), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1):
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db)
+
+    assert summary.sources["greenhouse"] == 2
+    assert summary.sources["lever"] == 1
+    # Sources that legitimately found nothing still get a key (used to assert the
+    # digest shows a 0-count line for them rather than omitting them silently).
+    assert summary.sources["alljobs"] == 0
+    assert summary.sources["drushim"] == 0
+    assert "comeet" not in summary.sources
+
+
+@pytest.mark.asyncio
 async def test_failure_sends_telegram_alert(tmp_db: Path) -> None:
     """Unhandled exception in pipeline → _send_failure_alert called with error details."""
     alert_sent: list[str] = []
