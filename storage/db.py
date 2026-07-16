@@ -388,3 +388,94 @@ def cleanup_old_descriptions(age_days: int = 60,
         return cursor.rowcount
     finally:
         conn.close()
+
+
+def _max_score(a: float | None, b: float | None) -> float | None:
+    """max() that treats None as 'no score' instead of crashing or comparing wrong."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return max(a, b)
+
+
+def migrate_linkedin_urls(db_path: Path = DB_PATH) -> dict:
+    """
+    One-shot migration for rows written before _normalize_linkedin_url() stripped
+    tracking query params (position=, refId=, trackingId=) at write time.
+
+    Only touches rows WHERE source = 'linkedin' AND job_url LIKE '%?%' — never
+    AllJobs/Drushim/Greenhouse/Lever/careers_page URLs. An earlier migration attempt
+    matched on '?' alone across all sources and corrupted AllJobs URLs, which
+    legitimately contain '?JobID='.
+
+    For each matching row: compute the clean URL via _normalize_linkedin_url
+    (imported directly from the LinkedIn agent — not duplicated locally). If a row
+    with the clean URL already exists, merge relevance_score/rank_score with max()
+    on both and drop the duplicate row (never blindly overwrite — an earlier attempt
+    used `WHERE relevance_score IS NULL`, which silently discarded a higher score
+    when the survivor row already had a lower non-null score). If no conflict,
+    update the URL in place.
+
+    The conflict is checked explicitly before acting, so no IntegrityError handling
+    is needed. Idempotent — running it again finds zero matching rows and no-ops.
+
+    Meant to be run on demand via `python main.py migrate-linkedin-urls`, NOT on
+    every startup — an earlier attempt wired this into app startup and it did a full
+    table scan on every boot long after the migration had already completed.
+
+    Returns {"scanned": N, "updated": N, "merged": N}.
+    """
+    from agents.linkedin_agent import _normalize_linkedin_url
+
+    conn = get_connection(db_path)
+    try:
+        rows = _retry(
+            conn.execute,
+            "SELECT id, job_url, relevance_score, rank_score FROM jobs "
+            "WHERE source = 'linkedin' AND job_url LIKE '%?%'",
+        ).fetchall()
+
+        if not rows:
+            logger.info("[migrate-linkedin-urls] No matching rows — nothing to do")
+            return {"scanned": 0, "updated": 0, "merged": 0}
+
+        updated = 0
+        merged = 0
+        for row in rows:
+            clean_url = _normalize_linkedin_url(row["job_url"])
+            if clean_url == row["job_url"]:
+                continue
+
+            existing = _retry(
+                conn.execute,
+                "SELECT id, relevance_score, rank_score FROM jobs WHERE job_url = ?",
+                (clean_url,),
+            ).fetchone()
+
+            if existing is not None:
+                new_relevance = _max_score(existing["relevance_score"], row["relevance_score"])
+                new_rank = _max_score(existing["rank_score"], row["rank_score"])
+                _retry(
+                    conn.execute,
+                    "UPDATE jobs SET relevance_score = ?, rank_score = ? WHERE id = ?",
+                    (new_relevance, new_rank, existing["id"]),
+                )
+                _retry(conn.execute, "DELETE FROM jobs WHERE id = ?", (row["id"],))
+                merged += 1
+            else:
+                _retry(
+                    conn.execute,
+                    "UPDATE jobs SET job_url = ? WHERE id = ?",
+                    (clean_url, row["id"]),
+                )
+                updated += 1
+
+        conn.commit()
+        logger.info(
+            "[migrate-linkedin-urls] scanned=%d updated=%d merged=%d",
+            len(rows), updated, merged,
+        )
+        return {"scanned": len(rows), "updated": updated, "merged": merged}
+    finally:
+        conn.close()

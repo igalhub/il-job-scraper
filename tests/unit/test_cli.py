@@ -66,6 +66,25 @@ def test_cleanup_runs() -> None:
     assert "5" in result.output
 
 
+def test_migrate_linkedin_urls_runs() -> None:
+    mock_result = {"scanned": 3, "updated": 2, "merged": 1}
+    with patch("storage.db.migrate_linkedin_urls", return_value=mock_result) as mock_migrate:
+        result = runner.invoke(app, ["migrate-linkedin-urls"])
+    assert result.exit_code == 0
+    assert "3" in result.output
+    assert "2" in result.output
+    assert "1" in result.output
+    mock_migrate.assert_called_once_with()
+
+
+def test_migrate_linkedin_urls_reports_nothing_to_migrate() -> None:
+    mock_result = {"scanned": 0, "updated": 0, "merged": 0}
+    with patch("storage.db.migrate_linkedin_urls", return_value=mock_result):
+        result = runner.invoke(app, ["migrate-linkedin-urls"])
+    assert result.exit_code == 0
+    assert "Nothing to migrate" in result.output
+
+
 def test_telegram_test_ok() -> None:
     with patch("notifications.router.send_test_ping", new_callable=AsyncMock, return_value=True):
         result = runner.invoke(app, ["telegram", "--test"])

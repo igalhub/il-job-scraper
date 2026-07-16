@@ -13,6 +13,7 @@ from storage.db import (
     get_last_successful_run,
     increment_company_failures,
     init_db,
+    migrate_linkedin_urls,
     reset_company_failures,
     seed_companies,
     verify_db_write,
@@ -308,6 +309,129 @@ def test_get_existing_relevance_scores_empty_input(tmp_db: Path) -> None:
 def test_get_last_successful_run_returns_none_on_empty_db(tmp_db: Path) -> None:
     """Fresh DB with no runs → returns None."""
     assert get_last_successful_run(tmp_db) is None
+
+
+# ── migrate_linkedin_urls (Section 6.3(3)) ──────────────────────────────────
+
+def _job(company_id: int, job_url: str, source: str = "linkedin",
+          relevance_score: float | None = 0.5, rank_score: float | None = 0.5,
+          title: str = "DevOps Engineer") -> dict:
+    return {
+        "company_id": company_id,
+        "title": title,
+        "normalized_title": title.lower(),
+        "role_category": "devops_engineer",
+        "seniority": "mid",
+        "location_raw": "Tel Aviv",
+        "city": "Tel Aviv",
+        "region": "central",
+        "country": "Israel",
+        "work_mode": "Hybrid",
+        "geo_confirmed": True,
+        "job_url": job_url,
+        "source": source,
+        "posted_date": "2026-06-01",
+        "last_seen_run_id": 1,
+        "relevance_score": relevance_score,
+        "rank_score": rank_score,
+        "raw_description": "",
+    }
+
+
+def test_migrate_linkedin_urls_no_matching_rows_is_noop(tmp_db: Path) -> None:
+    result = migrate_linkedin_urls(tmp_db)
+    assert result == {"scanned": 0, "updated": 0, "merged": 0}
+
+
+def test_migrate_linkedin_urls_updates_in_place_when_no_conflict(tmp_db: Path) -> None:
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    dirty_url = "https://www.linkedin.com/jobs/view/111?position=1&trackingId=abc"
+    upsert_job(_job(company_id, dirty_url), tmp_db)
+
+    result = migrate_linkedin_urls(tmp_db)
+
+    assert result == {"scanned": 1, "updated": 1, "merged": 0}
+    conn = get_connection(tmp_db)
+    urls = [r["job_url"] for r in conn.execute("SELECT job_url FROM jobs").fetchall()]
+    conn.close()
+    assert urls == ["https://www.linkedin.com/jobs/view/111"]
+
+
+def test_migrate_linkedin_urls_merge_keeps_higher_score_when_existing_row_is_higher(tmp_db: Path) -> None:
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    clean_url = "https://www.linkedin.com/jobs/view/222"
+    dirty_url = "https://www.linkedin.com/jobs/view/222?trackingId=xyz"
+    upsert_job(_job(company_id, clean_url, relevance_score=0.9, rank_score=0.95), tmp_db)
+    upsert_job(_job(company_id, dirty_url, relevance_score=0.4, rank_score=0.45), tmp_db)
+
+    result = migrate_linkedin_urls(tmp_db)
+
+    assert result == {"scanned": 1, "updated": 0, "merged": 1}
+    conn = get_connection(tmp_db)
+    rows = conn.execute("SELECT job_url, relevance_score, rank_score FROM jobs").fetchall()
+    conn.close()
+    assert len(rows) == 1
+    assert rows[0]["job_url"] == clean_url
+    assert rows[0]["relevance_score"] == 0.9
+    assert rows[0]["rank_score"] == 0.95
+
+
+def test_migrate_linkedin_urls_merge_keeps_higher_score_when_new_row_is_higher(tmp_db: Path) -> None:
+    """Reverse direction: the dirty-URL row has the higher score — an earlier attempt
+    (`WHERE relevance_score IS NULL`) silently discarded exactly this case."""
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    clean_url = "https://www.linkedin.com/jobs/view/333"
+    dirty_url = "https://www.linkedin.com/jobs/view/333?trackingId=xyz"
+    upsert_job(_job(company_id, clean_url, relevance_score=0.3, rank_score=0.35), tmp_db)
+    upsert_job(_job(company_id, dirty_url, relevance_score=0.85, rank_score=0.9), tmp_db)
+
+    result = migrate_linkedin_urls(tmp_db)
+
+    assert result == {"scanned": 1, "updated": 0, "merged": 1}
+    conn = get_connection(tmp_db)
+    rows = conn.execute("SELECT job_url, relevance_score, rank_score FROM jobs").fetchall()
+    conn.close()
+    assert len(rows) == 1
+    assert rows[0]["job_url"] == clean_url
+    assert rows[0]["relevance_score"] == 0.85
+    assert rows[0]["rank_score"] == 0.9
+
+
+def test_migrate_linkedin_urls_leaves_non_linkedin_urls_untouched(tmp_db: Path) -> None:
+    """AllJobs URLs legitimately contain '?JobID=' — must never be touched, even
+    though they match the '%?%' pattern. Only source='linkedin' rows qualify."""
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    alljobs_url = "https://www.alljobs.co.il/SearchResultsGuest.aspx?JobID=98765"
+    upsert_job(_job(company_id, alljobs_url, source="alljobs"), tmp_db)
+
+    result = migrate_linkedin_urls(tmp_db)
+
+    assert result == {"scanned": 0, "updated": 0, "merged": 0}
+    conn = get_connection(tmp_db)
+    urls = [r["job_url"] for r in conn.execute("SELECT job_url FROM jobs").fetchall()]
+    conn.close()
+    assert urls == [alljobs_url]
+
+
+def test_migrate_linkedin_urls_idempotent(tmp_db: Path) -> None:
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    dirty_url = "https://www.linkedin.com/jobs/view/444?position=1"
+    upsert_job(_job(company_id, dirty_url), tmp_db)
+
+    first = migrate_linkedin_urls(tmp_db)
+    second = migrate_linkedin_urls(tmp_db)
+
+    assert first == {"scanned": 1, "updated": 1, "merged": 0}
+    assert second == {"scanned": 0, "updated": 0, "merged": 0}
+    conn = get_connection(tmp_db)
+    urls = [r["job_url"] for r in conn.execute("SELECT job_url FROM jobs").fetchall()]
+    conn.close()
+    assert urls == ["https://www.linkedin.com/jobs/view/444"]
 
 
 def test_get_last_successful_run_returns_most_recent_success(tmp_db: Path) -> None:

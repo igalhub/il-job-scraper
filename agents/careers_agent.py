@@ -24,31 +24,58 @@ SOURCE = "careers_page"
 _ua = UserAgent()
 _sem = asyncio.Semaphore(5)
 
-_NAV_PHRASES = frozenset({
-    "learn more", "apply", "apply now", "view job", "see more",
-    "read more", "click here", "view position", "see job", "open role",
-})
+# Exact matches only — complete strings that are never real job titles.
+_NAV_EXACT = {
+    "learn more", "apply now", "apply here", "view job", "see job",
+    "click here", "open role", "see more", "view position", "read more",
+    "find out more", "join us", "view all jobs", "see all jobs",
+    "all jobs", "all positions", "all openings", "explore jobs",
+}
+# Only these are safe as prefix matches — real titles never start with
+# these exact punctuated forms.
+_NAV_PREFIXES = {"apply →", "apply >", "apply »"}
+
 _MAX_TITLE_LEN = 120
+
+
+def _is_nav_text(text: str) -> bool:
+    """True if text is navigation UI chrome ("Learn More", "Apply →"), not a job title.
+
+    Two-list design, not a flat substring list: bare "apply" or "open role" as a
+    substring/prefix match were tried and both filtered out real job titles
+    ("Terraform Apply Automation Engineer", "Open Roles Manager"). Only exact
+    strings and a small set of punctuated prefixes are safe to match.
+    """
+    t = text.lower().strip()
+    return t in _NAV_EXACT or any(t.startswith(p) for p in _NAV_PREFIXES)
 
 
 def _anchor_title(anchor) -> str:
     """Extract title text from an anchor element without concatenating metadata children.
 
     Greenhouse-style pages nest location and department spans inside the same anchor
-    as the title. Taking get_text() on the anchor concatenates all of them. Instead:
-    1. Prefer a heading child (h1–h5) — most reliable signal of a title element.
-    2. Fall back to the first direct child element's text, which is usually the title
-       on pages where job title is listed before department/location.
-    3. Last resort: full anchor text (existing behaviour) — still filtered by
-       _MAX_TITLE_LEN so concatenated metadata strings don't reach the DB.
+    as the title. Taking get_text() on the anchor concatenates all of them. Explicit
+    decision tree (not threshold-tweaking):
+    1. Heading child (h1-h5) with text > 3 chars — most reliable signal of a title.
+    2. First non-nav child element with text > 3 chars — usually the title on pages
+       where it's listed before department/location.
+    3. Last resort: full anchor text — still filtered by _MAX_TITLE_LEN downstream.
+
+    The > 3 threshold (not > 2) matters: > 2 let location spans like "Tel Aviv"
+    through as titles. 3-char real titles (CEO, SRE, CTO) are rare and low-value
+    enough on careers pages that losing them to the fallback path is an acceptable
+    trade-off.
     """
-    from bs4 import Tag
-    heading = anchor.select_one("h1, h2, h3, h4, h5")
-    if heading:
-        return heading.get_text(strip=True)
-    child_elements = [c for c in anchor.children if isinstance(c, Tag)]
-    if child_elements:
-        return child_elements[0].get_text(strip=True)
+    for tag in ("h1", "h2", "h3", "h4", "h5"):
+        el = anchor.find(tag)
+        if el:
+            text = el.get_text(strip=True)
+            if len(text) > 3:
+                return text
+    for child in anchor.children:
+        text = child.get_text(strip=True) if hasattr(child, "get_text") else str(child).strip()
+        if len(text) > 3 and not _is_nav_text(text):
+            return text
     return anchor.get_text(strip=True)
 
 
@@ -89,7 +116,7 @@ def _extract_jobs_from_html(html: str, company_name: str, base_url: str) -> list
                 title = title_el.get_text(strip=True)
             if not title or len(title) < 3 or len(title) > _MAX_TITLE_LEN:
                 continue
-            if is_hebrew_title(title) or title.lower() in _NAV_PHRASES:
+            if is_hebrew_title(title) or _is_nav_text(title):
                 continue
 
             link_el = item if item.name == "a" else item.select_one("a[href]")
