@@ -1,7 +1,7 @@
 # TICKETS — IL Job Scraper
 
 This file tracks completed work and planned improvements.
-All 308 tests must pass before any ticket is marked DONE.
+All 318 tests must pass before any ticket is marked DONE.
 
 Change process: `git checkout -b feature/<name>` → implement + tests →
 `pytest tests/ -v --tb=short` → merge to main → update CLAUDE.md if needed.
@@ -468,6 +468,66 @@ filter into the DB and possibly a Telegram alert.
 
 ---
 
+### ILS-023 — Seniority word-boundary matching (fix substring-within-word false positives)
+
+**Status:** DONE
+**Priority:** P1
+
+**Problem:** `detect_seniority()`'s non-numeric signal matching (post-ILS-022) used bare
+substring containment (`signal in text`), not word-boundary matching. Verified against all 422
+local DB jobs: `"lead"` matched inside `leader`/`leading`/`leadership`/`leaders` — 66
+false-positive hits vs. only 19 true positives, the dominant real risk. `"mid"` matched inside
+`"middle"` (1 real hit; the hypothesized `"middleware"` risk was checked and found to NOT occur
+in real data — reported plainly rather than assumed).
+
+**Fix:** non-numeric signals matched with `\bword\b` regex instead of substring containment.
+`"sr."` uses `\bsr\.?\b` (optional trailing period), which also fixes a pre-existing false
+negative (bare `"Sr"` without a period previously didn't match) as an unverified-by-data side
+benefit. `config/roles.yaml`'s signal word lists themselves unchanged — only the matching
+mechanism changed.
+
+**Real-DB impact (before/after diff, all 422 jobs, verified identical pre- and
+post-implementation — 25/422, same job IDs both times):** 25 jobs (5.9%) change classification,
+including `"DevOps Engineer"` (job 347) flipping from wrongly-discarded-as-senior to correctly
+mid/unknown.
+
+**Known accepted limitation (deferred to Phase 3):** word boundaries only stop a signal matching
+*inside* another word; they do not disambiguate a standalone word used as an ordinary verb from
+its use as a job-title word. `"you will lead the team"` still matches `\blead\b` and is still
+misclassified senior — a semantic disambiguation problem for the future Claude-based JD
+assessment ticket (Phase 3, not started), not this one.
+
+**Known accepted regression (tracked in ILS-024):** 4 of the 25 reclassified jobs (IDs 119, 127,
+128, 282 — Aqua Security postings with concatenated titles, e.g.
+`"Ramat-Gan, IsraelEngineeringSenior Software Engineer"`) lose a previously-accidental correct
+match, since word-boundary matching can't find "Senior" with no boundary between "Engineering"
+and "Senior". These jobs flip from correctly-senior to "unknown" → treated as "mid", now passing
+the hard filter for junior/mid-target roles instead of being correctly discarded. Small (4/422)
+and net-positive against the 21 real fixes, but a real trade-off — see ILS-024.
+
+**Test delta:** 308 → 318 (10 new tests)
+
+---
+
+### ILS-024 — Investigate Aqua Security title-concatenation (scraping data quality)
+
+**Status:** TODO (investigation only — not implemented)
+**Priority:** P2
+
+Surfaced by ILS-023's real-DB QA pass. Some Aqua Security job titles in the local DB are scraped
+with no whitespace between location/department/title, e.g.
+`"Ramat-Gan, IsraelEngineeringSenior Software Engineer (Platform)"`. This masked a real seniority
+misclassification under the old substring-matching code (see ILS-023) and will likely cause other
+silent data-quality issues (role classification, dashboard display, dedup fuzzy-matching).
+
+**To investigate:** `careers_agent.py`'s `_anchor_title()`/nav-phrase rewrite (ILS-020) was
+specifically meant to prevent this class of concatenation — determine whether this is stale DB
+data that a fresh scrape of Aqua Security's careers page would resolve, or a genuine gap in that
+fix for this specific company's page structure (e.g. a different DOM layout that `_anchor_title()`
+doesn't handle). Not fixed here — this entry is investigation-scope only.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -494,3 +554,5 @@ filter into the DB and possibly a Telegram alert.
 | ILS-020 | Production bug fixes (June 17th logs) | DONE |
 | ILS-021 | LinkedIn precision-targeting live verification | TODO |
 | ILS-022 | Seniority detection: wider scan window + regex years-of-experience | DONE |
+| ILS-023 | Seniority word-boundary matching (fix substring-within-word false positives) | DONE |
+| ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | TODO |

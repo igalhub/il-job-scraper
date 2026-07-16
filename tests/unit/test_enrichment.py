@@ -204,6 +204,53 @@ def test_detect_seniority_company_tenure_boilerplate_not_senior() -> None:
     assert detect_seniority("DevOps Engineer", description) == "unknown"
 
 
+# ── Seniority detection — word-boundary matching (ILS-023) ─────────────────
+
+def test_detect_seniority_middleware_not_mid() -> None:
+    assert detect_seniority("DevOps Engineer", "Experience with middleware systems required") == "unknown"
+
+
+def test_detect_seniority_leadership_not_senior() -> None:
+    assert detect_seniority("Sales Intern", "Support Sales Leadership with go-to-market activities") == "unknown"
+
+
+def test_detect_seniority_leading_not_senior() -> None:
+    assert detect_seniority("DevOps Engineer", "trusted by leading enterprises across the globe") == "unknown"
+
+
+def test_detect_seniority_leader_not_senior() -> None:
+    assert detect_seniority("Software Engineer", "Aqua is a leader in cloud-native security") == "unknown"
+
+
+def test_detect_seniority_misleading_not_senior() -> None:
+    assert detect_seniority("DevOps Engineer", "the dashboard metric was misleading at times") == "unknown"
+
+
+def test_detect_seniority_staffing_not_senior() -> None:
+    assert detect_seniority("DevOps Engineer", "we partner with a staffing agency for contractors") == "unknown"
+
+
+def test_detect_seniority_team_lead_title_still_senior() -> None:
+    assert detect_seniority("Security Research Team Lead", "") == "senior"
+
+
+def test_detect_seniority_staff_engineer_title_still_senior() -> None:
+    assert detect_seniority("Staff Engineer", "") == "senior"
+
+
+def test_detect_seniority_sr_with_period_still_senior() -> None:
+    assert detect_seniority("Sr. DevOps Engineer", "") == "senior"
+
+
+def test_detect_seniority_sr_without_period_now_senior() -> None:
+    # Pre-existing false negative fixed as a side benefit of the word-boundary
+    # pattern (\bsr\.?\b) — bare "Sr" without a trailing period previously
+    # didn't match at all. Not verified against any real DB job (none had this
+    # exact form) — a correctness improvement for future data, not a measured
+    # real-world fix.
+    assert detect_seniority("Sr DevOps Engineer", "") == "senior"
+
+
 def test_jira_admin_senior_passes() -> None:
     assert seniority_passes("jira_admin", "senior") is True
 
