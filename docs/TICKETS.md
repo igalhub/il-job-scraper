@@ -408,6 +408,28 @@ acceptable, the application-level missed-run detection (ILS-011) already alerts 
 
 ---
 
+### ILS-021 — LinkedIn precision-targeting live verification
+
+**Status:** TODO
+**Priority:** P2
+
+Follow-up to the `feat/linkedin-precision-phase1` config-only change (`config/linkedin_urls.yaml`
+`f_E` experience-level filter + NOT-keyword exclusions, see `docs/SPEC.md` v6.30). Two open
+verification items before this can be trusted for result quality:
+
+1. Whether LinkedIn's NOT operator (`NOT Senior NOT Principal NOT Staff`, applied to the three
+   `[junior, mid]` roles) matches title-only or full description text is not publicly documented.
+   If full-text, postings that merely mention "Senior" in passing (e.g. "reports to the Senior
+   Engineering Manager") could be wrongly excluded.
+2. `f_E`'s "Mid-Senior level" bucket is employer self-selected and often mis-tagged, so it does not
+   fully solve "Senior title slipping through" on its own.
+
+Action: run `python main.py verify-linkedin` and manually eyeball a sample of result URLs in an
+incognito browser against real postings before relying on these filters for quality, not just
+result counts.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -432,3 +454,4 @@ acceptable, the application-level missed-run detection (ILS-011) already alerts 
 | ILS-018 | .gitignore review | DONE |
 | ILS-019 | CI pipeline | DONE |
 | ILS-020 | Production bug fixes (June 17th logs) | DONE |
+| ILS-021 | LinkedIn precision-targeting live verification | TODO |
