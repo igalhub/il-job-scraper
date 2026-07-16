@@ -6,38 +6,73 @@
 # bug (April 2026) that ignores the filter and returns global results.
 # Encoding location in the URL bypasses the broken filter entirely.
 #
+# v2 (2026-07-16) — precision targeting added on top of the above, to stop
+# "DevOps Engineer" searches from returning Senior/Principal/Staff postings and
+# generic-titled roles that actually require 5+ years in the body text:
+#
+# 1. f_E = LinkedIn's own experience-level filter, numeric codes comma-separated:
+#    1=Internship 2=Entry level 3=Associate 4=Mid-Senior level 5=Director 6=Executive
+#    Applied per-role against each role's `seniority` target in config/roles.yaml.
+#    CAVEAT: LinkedIn's own "Mid-Senior level" bucket (4) still lumps real mid-level
+#    and real senior-level postings together — employers self-select this tag and
+#    often mis-tag it. f_E alone will NOT fully solve the "Senior title slipping
+#    through" problem; it only safely trims Internship/Director/Executive, which
+#    are unambiguous. Do not raise expectations beyond that.
+#
+# 2. NOT keywords — LinkedIn's keyword search supports boolean NOT. Applied only to
+#    the three roles whose `seniority` in roles.yaml is [junior, mid] (i.e. where a
+#    Senior/Principal/Staff/Lead title is a definite non-match, not just unlikely).
+#    NOT ROLLED OUT to `seniority: [any]` roles — there, any level is an acceptable
+#    match, so excluding senior-sounding postings would just lose good candidates.
+#    UNVERIFIED: it is not publicly documented whether LinkedIn's NOT operator
+#    matches against title only or full description text. If it matches full text,
+#    a posting that merely *mentions* "senior" in passing (e.g. "reports to the
+#    Senior Engineering Manager") could be wrongly excluded. Kept to the 3 most
+#    unambiguous exclusion terms (Senior, Principal, Staff) rather than a longer
+#    list, to limit blast radius from a false-positive text match. VERIFY by
+#    running `python main.py verify-linkedin` and eyeballing a few of these URLs in
+#    an incognito browser before relying on result counts/quality.
+#
 # To verify: open each URL in an incognito browser and confirm results are Israel-scoped.
 # Run: python main.py verify-linkedin
 
 urls:
+  # seniority: [junior, mid] in roles.yaml — NOT-exclude Senior/Principal/Staff,
+  # f_E limited to Entry/Associate/Mid-Senior (2,3,4).
   devops_engineer:
-    url: "https://www.linkedin.com/jobs/search/?keywords=DevOps+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=%22DevOps%20Engineer%22%20NOT%20Senior%20NOT%20Principal%20NOT%20Staff&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "DevOps Engineer"
 
   junior_platform_engineer:
-    url: "https://www.linkedin.com/jobs/search/?keywords=Platform+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=%22Platform%20Engineer%22%20NOT%20Senior%20NOT%20Principal%20NOT%20Staff&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Platform Engineer"
 
   sre:
-    url: "https://www.linkedin.com/jobs/search/?keywords=Site+Reliability+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=%22Site%20Reliability%20Engineer%22%20NOT%20Senior%20NOT%20Principal%20NOT%20Staff&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Site Reliability Engineer"
 
+  # seniority: [any] in roles.yaml — no NOT keywords (any level is a valid match).
+  # f_E still trims Internship/Director/Executive (2,3,4) — none of these roles are
+  # ever internship or director/exec-level for this search.
   cloud_support:
-    url: "https://www.linkedin.com/jobs/search/?keywords=Cloud+Support+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=Cloud+Support+Engineer&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Cloud Support Engineer"
 
   it_operations:
-    url: "https://www.linkedin.com/jobs/search/?keywords=IT+Operations+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=IT+Operations+Engineer&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "IT Operations Engineer"
 
   release_engineer:
-    url: "https://www.linkedin.com/jobs/search/?keywords=Release+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=Release+Engineer&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Release Engineer"
 
-  jira_admin:
-    url: "https://www.linkedin.com/jobs/search/?keywords=Jira+Administrator&location=Israel&f_TPR=r604800"
-    label: "Jira Administrator"
-
   technical_support:
-    url: "https://www.linkedin.com/jobs/search/?keywords=Technical+Support+Engineer&location=Israel&f_TPR=r604800"
+    url: "https://www.linkedin.com/jobs/search/?keywords=Technical+Support+Engineer&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Technical Support Engineer"
+
+  # seniority: [senior] in roles.yaml — opposite direction: f_E excludes
+  # Internship/Entry/Executive (3,4,5 = Associate/Mid-Senior/Director), no NOT
+  # keywords (we WANT "Senior" to match here).
+  jira_admin:
+    url: "https://www.linkedin.com/jobs/search/?keywords=Jira+Administrator&location=Israel&f_TPR=r604800&f_E=3%2C4%2C5"
+    label: "Jira Administrator"
