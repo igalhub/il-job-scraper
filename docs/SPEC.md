@@ -1,6 +1,7 @@
-# IL Job Scraper — Living Spec v6.31
+# IL Job Scraper — Living Spec v6.32
 > **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
 > Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
+> v6.32 changes (2026-07-16, fix/seniority-word-boundary-matching, ILS-023): **Word-boundary matching for detect_seniority()'s non-numeric signals.** Bare substring containment (`signal in text`) replaced with `\bword\b` regex per signal in `config/roles.yaml`'s `seniority_signals` (word lists themselves unchanged). Fixes real false positives verified against all 422 local DB jobs: "lead" matched inside leader/leading/leadership/leaders (66 false-positive hits vs. 19 true positives — the dominant real risk); "mid" matched inside "middle" (1 hit). The hypothesized "mid"→"middleware" risk was checked and found to NOT occur in real data — reported plainly rather than assumed. `"sr."` uses `\bsr\.?\b`, fixing a pre-existing false negative (bare "Sr" without a period) as an unverified-by-data side benefit. Real before/after diff across all 422 jobs: 25 (5.9%) change classification, including "DevOps Engineer" (job 347) flipping from wrongly-discarded-as-senior to correctly mid/unknown. Known accepted limitation: verb/noun ambiguity ("you will lead the team") is NOT fixed by word boundaries — deferred to Phase 3. Known accepted regression: 4 jobs (Aqua Security postings with concatenated titles, e.g. "IsraelEngineeringSenior...") lose a previously-accidental correct match — tracked as ILS-024 (investigation only). See Section 1.5 for full detail. 10 new tests (308→318).
 > v6.31 changes (2026-07-16, feature/seniority-detection-v2, ILS-022): **Seniority detection widened + regex years-of-experience.** `detect_seniority()` (`agents/enrichment_agent.py`) scan window widened from `description[:300]` to `description[:2000]` (the actual scrape-time hard ceiling), justified against real local DB data showing experience-requirement phrases as late as offset ~1960 in capped descriptions. Hardcoded year-strings ("5+ years", "7+ years", "2-5 years", "3-5 years") replaced by a regex requiring proximity to "experience"/"exp", bucketed by the lower bound of a range with a >20-year implausibility cap (excludes real company-tenure boilerplate false positives, e.g. "Backed by nearly 30 years of experience..."). `config/roles.yaml`'s previously-dead `seniority_signals` block is now the single source of truth for word-based signals (numeric year-strings removed from it, superseded by the regex) — `enrichment_agent.py` no longer hardcodes a separate copy. See Section 1.5 for full detail including accepted known limitations (word-form numbers, "years" without "experience" nearby). Test count 297→308 (11 new tests). No changes to the `description[:500]` truncation inside `score_jobs()` — separate, token-cost-sensitive, out of scope.
 > v6.30 changes (2026-07-16, feat/linkedin-precision-phase1): **LinkedIn precision targeting, config-only, unverified.** `config/linkedin_urls.yaml` search URLs extended with two filters on top of the existing Israel-location encoding (see Section 5.4 header comment for the full per-URL breakdown):
 > (1) `f_E` — LinkedIn's numeric experience-level filter, applied per-role against each role's `seniority` in `config/roles.yaml`. Roles with `seniority: [junior, mid]` (devops_engineer, junior_platform_engineer, sre) and `seniority: [any]` (cloud_support, it_operations, release_engineer, technical_support) use `f_E=2,3,4` (Entry/Associate/Mid-Senior) to trim Internship/Director/Executive. `jira_admin` (`seniority: [senior]`) uses `f_E=3,4,5` (Associate/Mid-Senior/Director) instead, since Senior is a wanted match there, not an exclusion. CAVEAT: LinkedIn's own "Mid-Senior level" bucket lumps real mid- and senior-level postings together — employers self-select and often mis-tag it — so `f_E` alone does not fully solve "Senior title slipping through"; it only reliably trims the unambiguous Internship/Director/Executive ends.
@@ -273,6 +274,44 @@ put experience requirements past 1500 chars, confirmed against the local DB).
 - Word-form numbers ("five years") are not detected, only digits.
 - "Years" mentions without "experience"/"exp" nearby (e.g. "5 years leading
   platform teams") are not detected.
+
+**Word-boundary matching for non-numeric signals (ILS-023):** the senior/mid/junior
+word signals above are matched with `\bword\b` regex, not bare substring
+containment — fixes real false positives found in production data ("lead"
+matching inside "leader"/"leading"/"leadership"/"leaders": 66 false-positive
+hits vs. only 19 true positives in the local DB; "mid" matching inside
+"middle": 1 real hit). `"sr."` uses `\bsr\.?\b` (optional trailing period),
+which also fixes a pre-existing false negative (bare "Sr" without a period
+previously didn't match at all) as a side benefit — not verified against any
+real DB job, since none currently has that exact title form; a correctness
+improvement for future data, not a measured real-world fix. Net real-world
+impact measured against all 422 local DB jobs: 25 jobs (5.9%) change
+classification, including `"DevOps Engineer"` (job 347) flipping from
+wrongly-discarded-as-senior to correctly mid/unknown.
+
+**Known accepted limitation (not fixed — deferred to Phase 3, ILS-023):**
+word boundaries only stop a signal from matching *inside* another word
+(leadership/leading/middleware); they do not disambiguate a standalone word
+used as an ordinary verb from its use as a job-title word. `"you will lead
+the team"` still matches `\blead\b` and is still misclassified senior, same
+as before this fix — this is a semantic disambiguation problem, not a
+string-matching one, and belongs to the future Claude-based JD seniority
+assessment ticket (Phase 3, not yet started), not to ILS-023.
+
+**Known regression, accepted (ILS-023, tracked for follow-up in ILS-024):**
+4 of the 25 reclassified jobs (IDs 119, 127, 128, 282 — Aqua Security
+postings) are a genuine regression, not a neutral side effect. Their titles
+are scraped with no whitespace between location/department/title (e.g.
+`"Ramat-Gan, IsraelEngineeringSenior Software Engineer"`). The old substring
+match accidentally-but-correctly caught "Senior" inside that concatenated
+blob; word-boundary matching does not, since there is no boundary between
+"Engineering" and "Senior". These 4 jobs flip from correctly-senior to
+"unknown" → treated as "mid" by `seniority_passes()`'s fallback, meaning
+they now pass the hard filter for junior/mid-target roles instead of being
+correctly discarded. Small (4/422) and net-positive against the 21 real
+fixes, but a real trade-off, not a footnote. The underlying title-scraping
+concatenation bug is tracked separately as ILS-024 (investigation only, not
+yet fixed).
 
 Filtering rules per role category:
 - `jira_admin` → keep Senior only; discard Junior and Mid
