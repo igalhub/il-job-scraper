@@ -1,6 +1,7 @@
-# IL Job Scraper — Living Spec v6.30
+# IL Job Scraper — Living Spec v6.31
 > **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
 > Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
+> v6.31 changes (2026-07-16, feature/seniority-detection-v2, ILS-022): **Seniority detection widened + regex years-of-experience.** `detect_seniority()` (`agents/enrichment_agent.py`) scan window widened from `description[:300]` to `description[:2000]` (the actual scrape-time hard ceiling), justified against real local DB data showing experience-requirement phrases as late as offset ~1960 in capped descriptions. Hardcoded year-strings ("5+ years", "7+ years", "2-5 years", "3-5 years") replaced by a regex requiring proximity to "experience"/"exp", bucketed by the lower bound of a range with a >20-year implausibility cap (excludes real company-tenure boilerplate false positives, e.g. "Backed by nearly 30 years of experience..."). `config/roles.yaml`'s previously-dead `seniority_signals` block is now the single source of truth for word-based signals (numeric year-strings removed from it, superseded by the regex) — `enrichment_agent.py` no longer hardcodes a separate copy. See Section 1.5 for full detail including accepted known limitations (word-form numbers, "years" without "experience" nearby). Test count 297→308 (11 new tests). No changes to the `description[:500]` truncation inside `score_jobs()` — separate, token-cost-sensitive, out of scope.
 > v6.30 changes (2026-07-16, feat/linkedin-precision-phase1): **LinkedIn precision targeting, config-only, unverified.** `config/linkedin_urls.yaml` search URLs extended with two filters on top of the existing Israel-location encoding (see Section 5.4 header comment for the full per-URL breakdown):
 > (1) `f_E` — LinkedIn's numeric experience-level filter, applied per-role against each role's `seniority` in `config/roles.yaml`. Roles with `seniority: [junior, mid]` (devops_engineer, junior_platform_engineer, sre) and `seniority: [any]` (cloud_support, it_operations, release_engineer, technical_support) use `f_E=2,3,4` (Entry/Associate/Mid-Senior) to trim Internship/Director/Executive. `jira_admin` (`seniority: [senior]`) uses `f_E=3,4,5` (Associate/Mid-Senior/Director) instead, since Senior is a wanted match there, not an exclusion. CAVEAT: LinkedIn's own "Mid-Senior level" bucket lumps real mid- and senior-level postings together — employers self-select and often mis-tag it — so `f_E` alone does not fully solve "Senior title slipping through"; it only reliably trims the unambiguous Internship/Director/Executive ends.
 > (2) NOT keywords (`NOT Senior NOT Principal NOT Staff`) — added only to the three `[junior, mid]` roles, where a Senior/Principal/Staff/Lead title is a definite non-match. Not applied to `[any]` roles (any level is an acceptable match there) or to `jira_admin` (Senior is wanted). UNVERIFIED: whether LinkedIn's NOT operator matches title-only or full description text is not publicly documented; if full-text, a posting that merely mentions "Senior" in passing (e.g. "reports to the Senior Engineering Manager") could be wrongly excluded. Kept to 3 unambiguous terms to limit blast radius. Also removed `jira_admin` from its old flat position and re-inserted it grouped with the `[senior]`-specific comment.
@@ -245,13 +246,33 @@ roles:
 ```
 
 ### 1.5 Seniority Detection Logic
-The enrichment agent detects seniority from job titles and descriptions:
+The enrichment agent detects seniority from job titles and descriptions. Word-based
+signals are read from `config/roles.yaml`'s `seniority_signals` block (the single
+source of truth — `enrichment_agent.py` no longer hardcodes a separate copy, fixed
+in ILS-022); numeric years-of-experience phrasing is matched separately by regex:
 
 ```
-junior signals  → "junior", "associate", "entry level", "0-2 years", "1-2 years", "graduate"
-mid signals     → "mid", "intermediate", "2-5 years", "3-5 years" or no seniority qualifier
-senior signals  → "senior", "sr.", "lead", "principal", "staff", "5+ years", "7+ years"
+junior signals  → "junior", "associate", "entry level", "graduate", or years regex < 2
+mid signals     → "mid", "intermediate", or years regex 2–4 (no qualifier also treated as mid)
+senior signals  → "senior", "sr.", "lead", "principal", "staff", or years regex ≥ 5
 ```
+
+**Years-of-experience regex (ILS-022):** matches phrasing like `"5+ years"`,
+`"minimum 5 years"`, `"at least 5 years"`, `"3-5 years of experience"`,
+`"5 year's hands-on experience"` — requires proximity to "experience"/"exp" to avoid
+matching unrelated year mentions. Bucketed by the **lower bound** of a range (the
+actual minimum-years bar), matching the intent of the old exact-string list (e.g.
+`"3-5 years"` → mid, not senior). Values over 20 are discarded as implausible
+company-tenure boilerplate rather than a candidate requirement — found in real
+production data (e.g. `"Backed by nearly 30 years of experience, Radware..."`).
+Scans `title + description[:2000]` (the full scrape-time hard ceiling from
+`agents/linkedin_agent.py`, not the old 300-char window — real postings routinely
+put experience requirements past 1500 chars, confirmed against the local DB).
+
+**Known accepted limitations (not fixed — out of scope for ILS-022):**
+- Word-form numbers ("five years") are not detected, only digits.
+- "Years" mentions without "experience"/"exp" nearby (e.g. "5 years leading
+  platform teams") are not detected.
 
 Filtering rules per role category:
 - `jira_admin` → keep Senior only; discard Junior and Mid
@@ -860,7 +881,7 @@ Place this utility in `scrapers/utils.py` and call it from AllJobs and Drushim s
 
 **Step 3 — Seniority filter:**
 - `classify_role()` maps job title against keywords in `roles.yaml` to set `role_category` — this now always runs before seniority check (previously `role_category` defaulted to `""` and the filter was never applied)
-- Detect seniority signals in title + first 300 chars of description
+- Detect seniority signals in title + first 2000 chars of description (see Section 1.5 — widened from 300 in ILS-022)
 - Apply per-role rules — hard discard non-matching
 - `unknown` seniority treated as `mid` for filtering purposes
 
