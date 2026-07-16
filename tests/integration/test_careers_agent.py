@@ -9,7 +9,7 @@ import httpx
 import pytest
 import respx
 
-from agents.careers_agent import _anchor_title, _extract_jobs_from_html, run as careers_run
+from agents.careers_agent import _anchor_title, _extract_jobs_from_html, _is_nav_text, run as careers_run
 from storage.models import JobPosting
 
 SAMPLE_HTML = """<!DOCTYPE html>
@@ -213,6 +213,62 @@ def test_anchor_title_falls_back_to_first_child() -> None:
     )
     anchor = soup.find("a")
     assert _anchor_title(anchor) == "Platform Engineer"
+
+
+# ── Section 6.3(1): nav-phrase two-list filtering ──────────────────────────
+
+def test_is_nav_text_exact_match_true() -> None:
+    assert _is_nav_text("learn more") is True
+    assert _is_nav_text("Learn More") is True  # case-insensitive
+
+
+def test_is_nav_text_prefix_match_true() -> None:
+    assert _is_nav_text("apply →") is True
+    assert _is_nav_text("Apply → Now") is True  # prefix, not exact
+
+
+def test_is_nav_text_does_not_false_positive_on_real_titles() -> None:
+    """Bare 'apply' / 'open role' substring matches were tried and reintroduced
+    false positives on real job titles — must not regress."""
+    assert _is_nav_text("Terraform Apply Automation Engineer") is False
+    assert _is_nav_text("Open Roles Manager") is False
+
+
+def test_is_nav_text_false_for_unrelated_title() -> None:
+    assert _is_nav_text("Senior DevOps Engineer") is False
+
+
+# ── Section 6.3(2): _anchor_title() explicit decision tree ─────────────────
+
+def test_anchor_title_skips_nav_text_child() -> None:
+    """First child is nav chrome ('Apply Now') — must be skipped for the next child."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/3"><span>Apply Now</span><span>Cloud Support Engineer</span></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Cloud Support Engineer"
+
+
+def test_anchor_title_skips_short_child() -> None:
+    """First child text is <= 3 chars (e.g. a location abbreviation) — skipped."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/4"><span>TLV</span><span>Release Engineer</span></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Release Engineer"
+
+
+def test_anchor_title_full_text_fallback_when_no_child_qualifies() -> None:
+    """No heading, no child text > 3 chars (e.g. short 3-char title like 'CEO') —
+    falls back to the full anchor text rather than being dropped entirely."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/5">CEO</a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "CEO"
 
 
 # ── dry-run guard ─────────────────────────────────────────────────────────

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 import respx
 import httpx
@@ -146,6 +148,34 @@ async def test_digest_sent_on_success(monkeypatch: pytest.MonkeyPatch) -> None:
     )
     result = await send_digest(make_summary())
     assert result is True
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_digest_includes_zero_count_source_line(monkeypatch: pytest.MonkeyPatch) -> None:
+    """
+    Regression: a source that ran but found nothing (e.g. Greenhouse/Lever on a quiet
+    day) must still get a count line in the digest — previously `if count > 0`
+    silently hid any source sitting at zero, which was indistinguishable from a
+    source that never ran at all.
+    """
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post(f"https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    summary = make_summary(sources={"linkedin": 25, "greenhouse": 0, "lever": 0})
+    result = await send_digest(summary)
+
+    assert result is True
+    assert "greenhouse: 0" in captured["text"]
+    assert "lever: 0" in captured["text"]
 
 
 @pytest.mark.asyncio

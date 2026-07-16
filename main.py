@@ -346,6 +346,29 @@ def verify_linkedin() -> None:
         typer.echo("Open failed URLs in an incognito browser to inspect manually.")
 
 
+# ── migrate-linkedin-urls ────────────────────────────────────────────────────
+
+@app.command(name="migrate-linkedin-urls")
+def migrate_linkedin_urls_cmd() -> None:
+    """
+    One-shot backfill: strip tracking query params from LinkedIn job_url rows
+    written before _normalize_linkedin_url() applied at write time.
+
+    Standalone command — does NOT run automatically on startup. Only touches
+    source='linkedin' rows containing '?' in job_url; idempotent, safe to re-run.
+    """
+    from storage.db import migrate_linkedin_urls
+
+    result = migrate_linkedin_urls()
+    typer.echo(
+        f"Scanned {result['scanned']} LinkedIn row(s) with tracking params: "
+        f"{result['updated']} updated in place, {result['merged']} merged into "
+        f"existing clean-URL rows (scores kept via max())."
+    )
+    if result["scanned"] == 0:
+        typer.echo("Nothing to migrate.")
+
+
 # ── telegram ──────────────────────────────────────────────────────────────
 
 @app.command()
