@@ -201,19 +201,32 @@ def _years_experience_bucket(text: str) -> str | None:
     return "junior"
 
 
+def _signal_pattern(signal: str) -> re.Pattern:
+    # "sr." gets an optional trailing period so both "Sr." and "Sr" match;
+    # everything else (single words and multi-word phrases like "entry level")
+    # gets a plain word-boundary anchor. Word boundaries stop matches *inside*
+    # other words (leadership/leading/middleware) but do not disambiguate a
+    # standalone word used as an ordinary verb ("you will lead the team") from
+    # its use as a job-title word ("Team Lead") — that's a semantic problem,
+    # not a string-matching one, and is deliberately not addressed here.
+    if signal.endswith("."):
+        return re.compile(r"\b" + re.escape(signal.rstrip(".")) + r"\.?\b", re.IGNORECASE)
+    return re.compile(r"\b" + re.escape(signal) + r"\b", re.IGNORECASE)
+
+
 def detect_seniority(title: str, description: str) -> str:
     text = f"{title} {description[:2000]}".lower()
     signals = load_roles().get("seniority_signals", {})
-    junior_signals = signals.get("junior", [])
-    mid_signals = signals.get("mid", [])
-    senior_signals = signals.get("senior", [])
+    junior_patterns = [_signal_pattern(s) for s in signals.get("junior", [])]
+    mid_patterns = [_signal_pattern(s) for s in signals.get("mid", [])]
+    senior_patterns = [_signal_pattern(s) for s in signals.get("senior", [])]
     years_bucket = _years_experience_bucket(text)
 
-    if any(s in text for s in senior_signals) or years_bucket == "senior":
+    if any(p.search(text) for p in senior_patterns) or years_bucket == "senior":
         return "senior"
-    if any(s in text for s in junior_signals) or years_bucket == "junior":
+    if any(p.search(text) for p in junior_patterns) or years_bucket == "junior":
         return "junior"
-    if any(s in text for s in mid_signals) or years_bucket == "mid":
+    if any(p.search(text) for p in mid_patterns) or years_bucket == "mid":
         return "mid"
     return "unknown"  # treated as mid for filtering
 
