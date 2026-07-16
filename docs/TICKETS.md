@@ -1,7 +1,7 @@
 # TICKETS — IL Job Scraper
 
 This file tracks completed work and planned improvements.
-All 280 tests must pass before any ticket is marked DONE.
+All 308 tests must pass before any ticket is marked DONE.
 
 Change process: `git checkout -b feature/<name>` → implement + tests →
 `pytest tests/ -v --tb=short` → merge to main → update CLAUDE.md if needed.
@@ -430,6 +430,44 @@ result counts.
 
 ---
 
+### ILS-022 — Seniority detection: wider scan window + regex years-of-experience
+
+**Status:** DONE
+**Priority:** P1
+
+**Problem:** `detect_seniority()` only scanned title + first 300 chars of description, missing
+experience requirements that real JDs commonly place in a "Requirements" section further down.
+Year-related signals were ~6 hardcoded exact strings ("5+ years", "7+ years", "2-5 years",
+"3-5 years") that missed common real phrasings ("5 years", "minimum 5 years", "at least 5 years",
+"5-7 years", "5 year's hands-on experience"). Net effect: a plain-titled "DevOps Engineer" posting
+requiring "5 years of hands-on Kubernetes" three paragraphs down returned `seniority: "unknown"`,
+which `seniority_passes()`'s fallback treats as `"mid"` — letting it through the HARD seniority
+filter into the DB and possibly a Telegram alert.
+
+**Fix:**
+- Scan window widened from `description[:300]` to `description[:2000]` — the actual scrape-time
+  hard ceiling (`agents/linkedin_agent.py`), not an arbitrary number. Justified against real local
+  DB data: experience-requirement phrases were found as late as character offset ~1960 in capped
+  (2000-char) descriptions.
+- Hardcoded year-strings replaced by a regex requiring proximity to "experience"/"exp" (to avoid
+  matching unrelated year mentions), bucketed by the **lower bound** of a range (the actual
+  minimum-years bar — consistent with the old "3-5 years" → mid intent), with an implausibility
+  cap (>20 years discarded) that specifically excludes company-tenure boilerplate found in real
+  data (e.g. "Backed by nearly 30 years of experience, Radware...").
+- **Known accepted limitations** (not fixed, out of scope): word-form numbers ("five years") are
+  not detected; "years" mentions without "experience"/"exp" nearby (e.g. "5 years leading platform
+  teams") are not detected. Documented in `docs/SPEC.md` §1.5.
+- **Two-sources-of-truth fix:** `config/roles.yaml`'s `seniority_signals` block was dead config
+  (never read by any code — confirmed via grep) while `enrichment_agent.py` hardcoded its own copy.
+  Now `detect_seniority()` reads word-based signals from `load_roles()["seniority_signals"]`; the
+  numeric year-strings were removed from that YAML block (superseded by the regex).
+- 11 new regression tests in `tests/unit/test_enrichment.py` covering all required phrasings and
+  three false-positive cases (including the real "30 years" company-tenure example).
+
+**Test delta:** 297 → 308 (11 new tests)
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -455,3 +493,4 @@ result counts.
 | ILS-019 | CI pipeline | DONE |
 | ILS-020 | Production bug fixes (June 17th logs) | DONE |
 | ILS-021 | LinkedIn precision-targeting live verification | TODO |
+| ILS-022 | Seniority detection: wider scan window + regex years-of-experience | DONE |

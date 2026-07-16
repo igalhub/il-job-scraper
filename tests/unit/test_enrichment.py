@@ -152,6 +152,58 @@ def test_detect_seniority_senior_from_years() -> None:
     assert detect_seniority("DevOps Engineer", "7+ years of experience") == "senior"
 
 
+# ── Seniority detection — years-of-experience phrasings (ILS-022) ──────────
+
+def test_detect_seniority_plain_years() -> None:
+    assert detect_seniority("DevOps Engineer", "5 years of experience required") == "senior"
+
+
+def test_detect_seniority_plus_years() -> None:
+    assert detect_seniority("DevOps Engineer", "5+ years of experience") == "senior"
+
+
+def test_detect_seniority_minimum_years() -> None:
+    assert detect_seniority("DevOps Engineer", "minimum 5 years of experience") == "senior"
+
+
+def test_detect_seniority_at_least_years() -> None:
+    assert detect_seniority("DevOps Engineer", "at least 5 years of experience") == "senior"
+
+
+def test_detect_seniority_range_years_bucketed_by_lower_bound() -> None:
+    # Lower bound (3) is the actual bar, consistent with the existing "3-5 years" mid signal.
+    assert detect_seniority("DevOps Engineer", "3-5 years of experience") == "mid"
+
+
+def test_detect_seniority_wide_range_years_senior() -> None:
+    # Lower bound (5) clears the senior threshold even though it's a bounded range, not "5+".
+    assert detect_seniority("DevOps Engineer", "5-7 years of experience") == "senior"
+
+
+def test_detect_seniority_apostrophe_years_phrasing() -> None:
+    assert detect_seniority("DevOps Engineer", "5 year's hands-on experience required") == "senior"
+
+
+def test_detect_seniority_years_past_old_300_char_window() -> None:
+    padding = "x" * 1600
+    description = f"{padding} Requirements: 5+ years of experience in Kubernetes"
+    assert detect_seniority("DevOps Engineer", description) == "senior"
+
+
+def test_detect_seniority_founded_years_ago_not_senior() -> None:
+    assert detect_seniority("DevOps Engineer", "the company was founded 5 years ago") == "unknown"
+
+
+def test_detect_seniority_year_roadmap_not_senior() -> None:
+    assert detect_seniority("DevOps Engineer", "check out our 5-year roadmap for the platform") == "unknown"
+
+
+def test_detect_seniority_company_tenure_boilerplate_not_senior() -> None:
+    # Real false positive found in production data: company-age claim, not a job requirement.
+    description = "Backed by nearly 30 years of experience, Radware is best known for security."
+    assert detect_seniority("DevOps Engineer", description) == "unknown"
+
+
 def test_jira_admin_senior_passes() -> None:
     assert seniority_passes("jira_admin", "senior") is True
 
