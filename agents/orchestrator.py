@@ -11,7 +11,14 @@ from pathlib import Path
 from config.loader import get_active_companies, load_companies, load_settings
 from logging_config import log_scrape_error
 from scrapers.playwright_scraper import close_browser
-from storage.db import DB_PATH, get_last_successful_run, init_db, seed_companies, write_run
+from storage.db import (
+    DB_PATH,
+    get_degraded_companies,
+    get_last_successful_run,
+    init_db,
+    seed_companies,
+    write_run,
+)
 from storage.models import JobPosting, RunSummary
 
 logger = logging.getLogger(__name__)
@@ -209,6 +216,7 @@ async def run(
         status=run_status,
         sources=sources,
         estimated_cost=cost,
+        degraded_companies=get_degraded_companies(),
     )
 
     if not dry_run:

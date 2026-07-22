@@ -803,7 +803,7 @@ decided here — igalhub's explicit call needed, same pattern as ILS-025.
 
 ### ILS-030 — auto-degrade DB state is never read back into scraping eligibility: wire it up or retire it?
 
-**Status:** TODO (investigation/design only — no implementation, no decision made)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** surfaced during ILS-028's audit. `storage/db.py::increment_company_failures()`
@@ -816,20 +816,43 @@ failures. But `get_active_companies()` (`config/loader.py:27-28`) — the functi
 that same YAML-sourced list. The DB columns are written but never read back by anything that
 gates real behavior — confirmed by direct trace of all three call sites, not assumed.
 
-**Open design question (not resolved here):** should this be wired up so repeated real
-failures automatically and eventually cause a company to be skipped (the behavior the original
-code's naming and comments imply was intended), or should `config/companies.yaml` remain the
-sole, human-edited source of truth for scraper eligibility, with `consecutive_failures` reduced
-to a pure reporting/dashboard signal (already surfaced in the ILS-012 dashboard) that a human
-acts on manually via `set-scraper`? Both are legitimate designs with real tradeoffs (automatic
-wiring risks silently dropping a company that's actually fine after a transient blip; manual-only
-requires a human to notice and act, but keeps the YAML file as an honest, auditable single
-source of truth). **This ticket does not decide** — it documents the fork for igalhub's explicit
-call, same pattern as ILS-025.
+**Decision (2026-07-23): retire the automatic-wiring path.** `config/companies.yaml` remains the
+sole, human-edited source of truth for scraper eligibility — `get_active_companies()` is
+unchanged, no code change there, that's the point. Two reasons this direction was chosen over
+wiring the DB state into real eligibility:
+1. `reset_company_failures()` already resets the counter on any successful scrape (3 call sites
+   in `careers_agent.py`, one per strategy tier) — the counter is designed to self-heal if the
+   company keeps getting attempted. But if `linkedin_only` companies were auto-flipped and then
+   skipped entirely, there'd be no path back to a reset — a company that degrades after a
+   transient blip would stay silently disabled forever with no automatic recovery. Wiring this up
+   would have introduced a second, unscoped design problem.
+2. ILS-028 showed the real failure mode wasn't "the system didn't act automatically" — it was
+   that a working dashboard signal (`consecutive_failures`, from ILS-012) sat unnoticed for ~12
+   runs. The fix for that is better visibility, not automation.
 
-**Not in scope for this ticket:** implementing either direction. No code changes to
-`get_active_companies()`, `careers_agent.py`, or any eligibility path until the design question
-above is resolved.
+**Fix implemented:** `consecutive_failures` promoted from dashboard-only to digest-flagged.
+`RunSummary` (`storage/models.py`) gets a new `degraded_companies: list[str]` field, populated in
+`orchestrator.run()` via a new `storage.db.get_degraded_companies()` helper (a simple `SELECT name
+FROM companies WHERE consecutive_failures >= 3`). `notifications/telegram.py`'s `send_digest()`
+adds a conditional section — `⚠️ N companies failing repeatedly: X, Y, Z — check python main.py
+list-companies` — only when the list is non-empty, matching the existing conditional pattern
+(`expired_str`/`cost_str`). Also clarified `python main.py set-scraper`'s docstring/help text
+(no behavior change) — it only annotates the DB's `scraper` column for record-keeping and does
+not affect real scraping eligibility, which lives solely in `companies.yaml`; this was a
+preexisting point of confusion worth closing while already in this area.
+
+**Test coverage:** 2 new tests in `tests/unit/test_telegram.py` — one confirming the digest
+includes the flag section with the right company names when `degraded_companies` is populated,
+one confirming no section appears at all when empty (regression guard). Self-verification tier
+(read-only reporting logic, no DB writes, no idempotency/dedup path touched) — full suite
+330→332, all passing.
+
+**Live verification:** nothing currently at `consecutive_failures >= 3` in the real DB (highest is
+Armis at 2), so a live dry-run doesn't surface the flag section — not forced, same caveat pattern
+as ILS-035. The unit tests are the primary proof here.
+
+**Not in scope for this ticket:** no code changes to `get_active_companies()`, `careers_agent.py`,
+or any eligibility path — the whole point of this resolution.
 
 ---
 
@@ -1091,7 +1114,7 @@ ILS-025/ILS-030.
 | ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |
 | ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
-| ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
+| ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | DONE |
 | ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | DONE |
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |

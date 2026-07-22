@@ -276,13 +276,20 @@ def set_scraper(
     company: str = typer.Option(..., "--company"),
     mode: str = typer.Option(..., "--mode", help="full | linkedin_only"),
 ) -> None:
-    """Override the scraper mode for a company (in DB only)."""
+    """Annotate a company's scraper mode in the DB (record-keeping only).
+
+    Does NOT affect real scraping eligibility — that's decided solely by
+    config/companies.yaml's own `scraper` field (ILS-030). This command exists
+    to keep the DB's dashboard/reporting column in sync when you've already
+    edited companies.yaml by hand; it has no effect on what actually gets
+    scraped on its own.
+    """
     from storage.db import get_connection, DB_PATH
     conn = get_connection(DB_PATH)
     conn.execute("UPDATE companies SET scraper = ? WHERE name = ?", (mode, company))
     conn.commit()
     conn.close()
-    typer.echo(f"Set {company} scraper to '{mode}'")
+    typer.echo(f"Set {company} scraper to '{mode}' (DB record only — edit config/companies.yaml to change real scraping eligibility)")
 
 
 # ── tailor ────────────────────────────────────────────────────────────────
