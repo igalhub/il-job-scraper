@@ -546,7 +546,7 @@ and net-positive against the 21 real fixes, but a real trade-off — see ILS-024
 
 ### ILS-024 — Investigate Aqua Security title-concatenation (scraping data quality)
 
-**Status:** TODO (investigation only — not implemented)
+**Status:** DONE (investigation only, as originally scoped — no code changes)
 **Priority:** P2
 
 Surfaced by ILS-023's real-DB QA pass. Some Aqua Security job titles in the local DB are scraped
@@ -555,11 +555,33 @@ with no whitespace between location/department/title, e.g.
 misclassification under the old substring-matching code (see ILS-023) and will likely cause other
 silent data-quality issues (role classification, dashboard display, dedup fuzzy-matching).
 
-**To investigate:** `careers_agent.py`'s `_anchor_title()`/nav-phrase rewrite (ILS-020) was
-specifically meant to prevent this class of concatenation — determine whether this is stale DB
-data that a fresh scrape of Aqua Security's careers page would resolve, or a genuine gap in that
-fix for this specific company's page structure (e.g. a different DOM layout that `_anchor_title()`
-doesn't handle). Not fixed here — this entry is investigation-scope only.
+**Investigated (2026-07-22):** stale-data hypothesis rejected — this is a genuine, ongoing gap,
+still reproducible today, not something a fresh scrape would fix. Verified via three independent
+checks: (1) all 5 affected DB records pulled directly via `sqlite3`; jobs 119/127/128
+(`scraped_at` 2026-06-17) and 282 (`scraped_at` 2026-06-25) all predate ILS-020's merge
+(`f815b45`/`8e9f3a4`, 2026-06-28) and show the full-blob pattern (location + department + title +
+entire company blurb, ending "…More info") consistent with pre-ILS-020 code, which had no
+`_anchor_title()` decision tree — just raw `anchor.get_text()`. But job 423 (`scraped_at`
+2026-07-16 — 18 days *after* ILS-020, and after ILS-023 too) shows a *different* bad title
+("Ramat-Gan, Israel" only, for a posting whose own URL says `lead-software-architect`) — the bug
+changed shape, it didn't disappear. (2) A live `WebFetch` of
+`https://www.aquasec.com/about/careers` (2026-07-22) confirms the page structure driving this is
+unchanged today: every current listing's rendered text still runs
+Location→Department→Title→"About Aqua Security"→full blurb→"More info" concatenated with no
+separating whitespace in the source. (3) Root cause located precisely: `_anchor_title()`'s own
+docstring (`agents/careers_agent.py:60-61`) documents its second branch — "first non-nav child
+element with text > 3 chars" — as reliable "on pages where [title is] listed *before*
+department/location." Aqua Security's page puts location first. The heuristic is working exactly
+as designed; its ordering assumption just doesn't hold for this site.
+
+**Known limitation of this investigation, flagged for the fix ticket:** the DOM-structure
+inference above (location as the anchor's first child) comes from `WebFetch`'s markdown-flattened
+text, which strips real HTML and can't fully confirm element boundaries — strong circumstantial
+evidence, not a substitute for inspecting the actual DOM. The fix ticket (ILS-031) must confirm
+this with real HTML access (Playwright, matching what the live scraper actually uses) before
+changing any code.
+
+See ILS-031 for the fix — not implemented here, per this ticket's investigation-only charter.
 
 ---
 
@@ -811,6 +833,45 @@ above is resolved.
 
 ---
 
+### ILS-031 — Fix `_anchor_title()` for job cards where location precedes title (Aqua Security)
+
+**Status:** TODO (needs its own plan-gate confirmation before implementation starts)
+**Priority:** P2
+
+**Background:** ILS-024 confirmed (not just suspected) that Aqua Security's careers page
+produces bad titles two different ways depending on which code version scraped it — pre-ILS-020,
+full location+department+title+blurb concatenation; post-ILS-020/ILS-023, location-only titles
+(e.g. job 423, `"Ramat-Gan, Israel"` for a `lead-software-architect` posting). Root cause:
+`_anchor_title()`'s "first non-nav child with text > 3 chars" heuristic (`agents/careers_agent.py`)
+assumes title precedes location/department in DOM order; Aqua Security's page puts location
+first, so the heuristic picks the wrong child.
+
+**Before implementing anything:** confirm the DOM-structure inference ILS-024 made from
+`WebFetch`'s markdown-flattened text (which can't fully confirm real element boundaries) by
+fetching a live Aqua Security job listing with real HTML access — Playwright, matching what the
+production scraper actually uses, not just `httpx`— and inspecting the raw anchor structure
+directly.
+
+**Scope questions to resolve during planning, not here:**
+- Is a Comeet-specific detection worth adding? Aqua Security's page's own meta tags
+  (`meta-application-name: Comeet Jobs`) confirm this is a Comeet-embedded widget — worth checking
+  whether Comeet job cards have a consistent, identifiable CSS class/pattern across the DOM that
+  could be targeted directly, instead of tweaking the generic heuristic (which risks the same
+  false-positive/false-negative tradeoffs ILS-020's own header comment already documents for
+  other companies).
+- Alternative: could the heuristic detect and skip a leading child that looks like a location
+  (e.g. matches a "City, Country" / "City, ST, Country" shape) rather than assuming strict
+  first-vs-not-first ordering? Weigh against the existing `_is_nav_text()` two-list design
+  philosophy (explicit patterns, not fuzzy heuristics) before choosing an approach.
+- Whether any other companies in `config/companies.yaml` use the same Comeet-embed pattern and
+  would benefit from the same fix, or whether this is a one-company special case — worth a quick
+  check, not a deep investigation, before deciding fix generality.
+
+**Hard constraint:** no implementation until the DOM-structure check above is done and the
+scope questions are resolved via an explicit plan-gate with igalhub.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -838,9 +899,10 @@ above is resolved.
 | ILS-021 | LinkedIn precision-targeting: Sr/Sr. NOT-keyword gap | DONE |
 | ILS-022 | Seniority detection: wider scan window + regex years-of-experience | DONE |
 | ILS-023 | Seniority word-boundary matching (fix substring-within-word false positives) | DONE |
-| ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | TODO |
+| ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | DONE |
 | ILS-025 | Design and document PM/Dev/QA role separation | DONE |
 | ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |
 | ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
 | ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
+| ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | TODO |
