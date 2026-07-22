@@ -408,25 +408,59 @@ acceptable, the application-level missed-run detection (ILS-011) already alerts 
 
 ---
 
-### ILS-021 — LinkedIn precision-targeting live verification
+### ILS-021 — LinkedIn precision-targeting: Sr/Sr. NOT-keyword gap → real bug was unquoted NOT terms
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P2
 
-Follow-up to the `feat/linkedin-precision-phase1` config-only change (`config/linkedin_urls.yaml`
-`f_E` experience-level filter + NOT-keyword exclusions, see `docs/SPEC.md` v6.30). Two open
-verification items before this can be trusted for result quality:
+**Original problem:** A prior live verification pass found "Sr. DevOps Engineer" (Zadara) still
+slipping through the `[junior, mid]` roles' NOT-keyword filter (`NOT Senior NOT Principal NOT
+Staff`) — "Sr"/"Sr." is a standard abbreviation for Senior but wasn't excluded.
 
-1. Whether LinkedIn's NOT operator (`NOT Senior NOT Principal NOT Staff`, applied to the three
-   `[junior, mid]` roles) matches title-only or full description text is not publicly documented.
-   If full-text, postings that merely mention "Senior" in passing (e.g. "reports to the Senior
-   Engineering Manager") could be wrongly excluded.
-2. `f_E`'s "Mid-Senior level" bucket is employer self-selected and often mis-tagged, so it does not
-   fully solve "Senior title slipping through" on its own.
+**First fix attempt (superseded):** Added a 4th NOT term (`NOT Sr`, unquoted). `verify-linkedin`
+confirmed the URLs were reachable, but result-quality wasn't eyeballed (no live browser access
+that session) — so this ships uncommitted-equivalent, since the next round found the real bug.
 
-Action: run `python main.py verify-linkedin` and manually eyeball a sample of result URLs in an
-incognito browser against real postings before relying on these filters for quality, not just
-result counts.
+**Real bug discovered on live verification:** with Chrome access, a control-query comparison
+showed the devops_engineer query with `NOT Senior NOT Principal NOT Staff NOT Sr` returned the
+**identical 42-result count** as the exact same query with no NOT clause at all — and the same
+literal "Senior DevOps Engineer" postings (NVIDIA, Similarweb) present in both. **LinkedIn's job
+search silently ignores unquoted NOT terms.** The original v6.30 design's whole NOT-keyword
+premise was broken from the start, not just missing a 4th term.
+
+**Actual fix:** quoting each term restores real exclusion — `NOT "Senior"` alone dropped results
+42→27 and removed the "Senior" posting. Chaining all four quoted terms
+(`NOT "Senior" NOT "Principal" NOT "Staff" NOT "Sr."`) verified to behave consistently (27
+results, same as the single-term test; all inspected titles in the result set clean of the
+excluded words). Applied to the 3 `[junior, mid]` role URLs only (devops_engineer,
+junior_platform_engineer, sre) — not the 4 `[any]`/`[senior]` URLs. `config/linkedin_urls.yaml`
+header comment rewritten to document this as a load-bearing gotcha; same rule promoted into
+`CLAUDE.md`'s Critical Implementation Rules so no future session rediscovers it the hard way.
+
+**Downstream safety net (why this was a cost problem, not a leakage problem):** ran
+`detect_seniority()` directly against both live "Senior" postings found during investigation —
+both correctly classified `"senior"`. Confirmed `enrichment_agent.run()` applies
+`apply_seniority()` unconditionally to every job regardless of source (no LinkedIn exemption).
+The hard downstream filter was protecting the digest the entire time this query-time layer was
+inert — this was Apify billing for scraped-then-discarded results, not bad postings reaching a
+digest. Relevant to ILS-027/ILS-029: once the fix is confirmed working at scale, real LinkedIn
+result volume for these 3 queries may land closer to the original ~82%-reduction figure
+(151→27, from the live-verified sample) than the pessimistic "NOT is fully inert" scenario would
+suggest — worth having on hand whenever ILS-029 is scoped, not recalculated here (that's
+ILS-027's job once its cost-estimate fix can be checked against real data).
+
+**Known empirical gap, not resolved:** quoted `NOT "Sr."` specifically could not be verified —
+no live "Sr"/"Sr."-titled posting existed in the current week's result set to test against (the
+original Zadara example had rotated out of the 7-day search window). Assumed to behave like the
+verified `"Senior"` case; unconfirmed for this specific short/punctuated term.
+
+**Verification performed:** `python main.py verify-linkedin` (8/8 reachable); live Chrome
+verification of result content (control-query comparison, quoting variant, multi-term chain,
+`f_E`-isolation, downstream-filter sanity check, Apify actor schema check for a native exclude
+param — none of the 3 actors checked have one).
+
+**Test delta:** 318→321 (3 new tests in `tests/unit/test_config.py` guarding the quoted-NOT-term
+URL construction for the 3 junior/mid roles and the absence of NOT terms on the other 4 URLs).
 
 ---
 
@@ -563,6 +597,30 @@ noise in `git status` across every future ticket.
 
 ---
 
+### ILS-026 — Multi-user / seniority parametrization (V2 scope)
+
+**Status:** DEFERRED (V2)
+**Priority:** —
+
+**Background:** Owner asked whether seniority/role targeting could become a per-user parameter
+now that the repo is public (2026-07-16). Investigation found the project is partially prepared:
+`config/roles.yaml` already treats seniority as data (`seniority_signals`, per-role `seniority`
+targets consumed by `detect_seniority()` and `config/linkedin_urls.yaml`'s `f_E`/NOT-keyword
+generation). It is not prepared for multi-tenancy: `SCORING_SYSTEM_PROMPT` in
+`agents/enrichment_agent.py` is a hardcoded prose string describing the owner's specific profile
+verbatim with no templating; `storage/db.py`'s `jobs` table has no `user_id` or any multi-tenancy
+column; `notifications/telegram.py` routes to a single hardcoded `TELEGRAM_CHAT_ID`. Turning this
+into a real per-user or self-hosted-per-profile feature would mean templating the scoring prompt,
+adding a profile/user concept to the schema, and parametrizing notification routing — a genuine
+V2-sized feature, not a config tweak.
+
+**Decision:** Explicitly deferred by the owner — "put parametrization aside, add it as V2 of the
+project, for the broader spectrum of positions and seniority." No design or implementation work
+proceeds on this now. Logged here so the investigation isn't lost and V2 planning has a starting
+point.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -587,8 +645,9 @@ noise in `git status` across every future ticket.
 | ILS-018 | .gitignore review | DONE |
 | ILS-019 | CI pipeline | DONE |
 | ILS-020 | Production bug fixes (June 17th logs) | DONE |
-| ILS-021 | LinkedIn precision-targeting live verification | TODO |
+| ILS-021 | LinkedIn precision-targeting: Sr/Sr. NOT-keyword gap | DONE |
 | ILS-022 | Seniority detection: wider scan window + regex years-of-experience | DONE |
 | ILS-023 | Seniority word-boundary matching (fix substring-within-word false positives) | DONE |
 | ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | TODO |
 | ILS-025 | Design and document PM/Dev/QA role separation | TODO |
+| ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |

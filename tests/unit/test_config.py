@@ -3,6 +3,7 @@ from config.loader import (
     get_greenhouse_companies,
     get_lever_companies,
     get_linkedin_only_companies,
+    get_linkedin_urls,
     get_role_keywords,
     get_seniority_rules,
     load_companies,
@@ -79,3 +80,37 @@ def test_load_settings_has_required_keys() -> None:
 def test_get_active_companies_all_active() -> None:
     active = get_active_companies()
     assert all(c.get("active", True) is not False for c in active)
+
+
+# ── LinkedIn NOT-keyword quoting (ILS-021) ──────────────────────────────────
+# Live verification found LinkedIn job search silently ignores unquoted NOT terms
+# (bare `NOT Senior` returns the identical result set as no NOT clause at all).
+# These guard against a future edit accidentally dropping the quotes.
+
+def test_junior_mid_urls_use_quoted_not_terms() -> None:
+    urls = get_linkedin_urls()
+    junior_mid_roles = ["devops_engineer", "junior_platform_engineer", "sre"]
+    for role in junior_mid_roles:
+        url = urls[role]["url"]
+        for term in ["Senior", "Principal", "Staff", "Sr."]:
+            quoted = f"NOT%20%22{term}%22"
+            assert quoted in url, f"{role} URL missing quoted NOT term {term!r}: {url}"
+
+
+def test_junior_mid_urls_have_no_bare_not_terms() -> None:
+    urls = get_linkedin_urls()
+    junior_mid_roles = ["devops_engineer", "junior_platform_engineer", "sre"]
+    for role in junior_mid_roles:
+        url = urls[role]["url"]
+        for term in ["NOT%20Senior%20", "NOT%20Principal%20", "NOT%20Staff%20", "NOT%20Sr%20"]:
+            assert term not in url, f"{role} URL has a bare (unquoted) NOT term: {url}"
+
+
+def test_any_and_senior_role_urls_have_no_not_terms() -> None:
+    urls = get_linkedin_urls()
+    no_not_roles = [
+        "cloud_support", "it_operations", "release_engineer",
+        "technical_support", "jira_admin",
+    ]
+    for role in no_not_roles:
+        assert "NOT" not in urls[role]["url"]
