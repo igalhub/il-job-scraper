@@ -5,6 +5,7 @@ from pathlib import Path
 import pytest
 
 from storage.db import (
+    _retry,
     cleanup_old_descriptions,
     expire_stale_jobs,
     get_company_id,
@@ -596,3 +597,46 @@ def test_get_existing_relevance_scores_with_sql_metacharacter_url(tmp_db: Path) 
 
     assert "jobs" in tables
     assert result == {"https://acme.com/job/normal": 0.7}  # malicious url simply doesn't match
+
+
+# ── ILS-037: SQLite lock retry regression guard ─────────────────────────────
+
+def test_retry_succeeds_after_transient_lock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """CLAUDE.md: SQLite lock → retry 5x with 500ms backoff. A transient lock that
+    clears within the retry budget must succeed, without exhausting all 5 attempts."""
+    sleep_calls: list = []
+    monkeypatch.setattr("storage.db.time.sleep", lambda s: sleep_calls.append(s))
+
+    call_count = {"n": 0}
+
+    def flaky():
+        call_count["n"] += 1
+        if call_count["n"] < 3:
+            raise sqlite3.OperationalError("database is locked")
+        return "ok"
+
+    result = _retry(flaky)
+
+    assert result == "ok"
+    assert call_count["n"] == 3
+    assert sleep_calls == [0.5, 0.5]  # 500ms backoff, once between each retry
+
+
+def test_retry_attempts_exactly_5_then_reraises(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A permanently locked DB must retry exactly 5 times (not fewer, not more) and
+    re-raise — never silently swallow the failure."""
+    sleep_calls: list = []
+    monkeypatch.setattr("storage.db.time.sleep", lambda s: sleep_calls.append(s))
+
+    call_count = {"n": 0}
+
+    def always_locked():
+        call_count["n"] += 1
+        raise sqlite3.OperationalError("database is locked")
+
+    with pytest.raises(sqlite3.OperationalError):
+        _retry(always_locked)
+
+    assert call_count["n"] == 5
+    assert len(sleep_calls) == 4  # sleeps only between attempts, not after the final failure
+    assert all(s == 0.5 for s in sleep_calls)
