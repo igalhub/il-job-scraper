@@ -216,7 +216,7 @@ async def run(
         status=run_status,
         sources=sources,
         estimated_cost=cost,
-        degraded_companies=get_degraded_companies(),
+        degraded_companies=get_degraded_companies(db_path=db_path),
     )
 
     if not dry_run:
