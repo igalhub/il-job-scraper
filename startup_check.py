@@ -33,7 +33,7 @@ _REQUIRED: dict[str, dict[str, type | tuple]] = {
     },
     "expiry": {"missed_runs_threshold": int},
     "cleanup": {"default_age_days": int, "eligible_statuses": list},
-    "apify": {"cost_per_run": _FLOAT, "min_balance_usd": _FLOAT},
+    "apify": {"cost_per_result": _FLOAT, "min_balance_usd": _FLOAT},
     "notifications": {"channels": list},
     "db": {"path": str, "retry_attempts": int, "retry_delay_ms": int},
 }

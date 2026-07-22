@@ -85,7 +85,7 @@ Key sections of `config/settings.yaml`:
 | `ranking` | `recency_daily_decay` | `0.02` | Score decay applied per day of job age |
 | `ranking` | `central_region_boost` | `1.1` | Score multiplier for jobs in central Israel |
 | `expiry` | `missed_runs_threshold` | `3` | Consecutive missed runs before alert (not yet active) |
-| `apify` | `cost_per_run` | `0.006` | Apify cost estimate per LinkedIn query (USD) |
+| `apify` | `cost_per_result` | `0.001` | Apify cost estimate per LinkedIn result returned (USD) |
 
 ## Agents
 

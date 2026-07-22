@@ -129,7 +129,7 @@ def valid_settings() -> dict:
         },
         "expiry": {"missed_runs_threshold": 3},
         "cleanup": {"default_age_days": 60, "eligible_statuses": ["rejected", "expired"]},
-        "apify": {"cost_per_run": 0.006, "min_balance_usd": 1.0},
+        "apify": {"cost_per_result": 0.001, "min_balance_usd": 1.0},
         "notifications": {"channels": ["telegram"]},
         "db": {"path": "data/il-job-scraper.db", "retry_attempts": 5, "retry_delay_ms": 500},
     }
