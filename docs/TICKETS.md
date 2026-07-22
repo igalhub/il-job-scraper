@@ -896,7 +896,7 @@ this ticket's ship-gate.
 
 ### ILS-035 — Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field)
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P3
 
 **Background:** Surfaced as a non-blocking finding during ILS-031's QA-gate.
@@ -909,15 +909,31 @@ generic selector/heuristic not matching this specific plugin's markup) but a dif
 — `_extract_jobs_from_html()`'s location selector, not `_anchor_title()` — and out of ILS-031's
 charter, which was title-extraction only.
 
-**Not investigated yet:** whether adding `.pos_location` to the existing selector list is
-sufficient (simplest fix, consistent with how the list already handles multiple site
-conventions), or whether it needs the same "deterministic, narrow, no generalization" treatment
-ILS-031 used for title, given the same one-company-confirmed-so-far pattern. Also worth a quick
-check whether any other companies in the roster have the same empty-`location_raw` gap for
-unrelated reasons, while someone's already looking at this code path.
+**Resolution:** unlike ILS-031, no decision tree/ordering question applied here — `location_el`
+is a flat OR-list of CSS selectors, not a priority chain, so the fix is purely additive: appended
+`.pos_location` to the existing selector string (`"span.location, div.location, .job-location,
+span.city"` → `"...span.city, .pos_location"`). `select_one()` already tries alternatives in
+order and takes the first match, so this cannot affect any company that doesn't have a
+`.pos_location` element — confirmed via an explicit regression test using the existing
+`span.location` convention.
 
-**Not in scope for this ticket:** no fix implemented here — investigation/scoping only, same
-pattern as this project's other newly-opened tickets.
+**Test coverage:** 2 new tests in `tests/integration/test_careers_agent.py` — one reusing
+ILS-031's real captured Aqua anchor fixture (confirms `location_raw` now extracts
+`"Hyderabad, India"` instead of coming back empty, via `_extract_jobs_from_html()`, not
+`_anchor_title()` — a different function than ILS-031 touched), one confirming the existing
+`span.location` convention is unaffected. Mutation-tested: broke the `.pos_location` selector,
+confirmed the real-data test failed with a clear message (`'' == 'Hyderabad, India'`), restored,
+confirmed green again. Full suite 328→330, all passing, no regressions in any pre-existing test.
+
+**QA-gate:** required and run (this touches extraction logic writing `location_raw` to the DB,
+same reasoning as ILS-031) — see the QA-gate findings recorded separately before this ticket's
+ship-gate.
+
+**Live end-to-end verification:** not attempted the same way as ILS-031's — ILS-031's fix already
+wrote job id 456 ("Senior Security Researcher") to the DB with empty `location_raw`, and
+`INSERT OR IGNORE` on `job_url` means re-running against the same still-listed posting would just
+no-op, not retroactively fix that row. The fixture-based real-data test is the primary proof here,
+same weight ILS-031 gave it.
 
 ---
 
@@ -1080,4 +1096,4 @@ ILS-025/ILS-030.
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |
-| ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | TODO |
+| ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |

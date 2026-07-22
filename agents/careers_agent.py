@@ -142,7 +142,7 @@ def _extract_jobs_from_html(html: str, company_name: str, base_url: str) -> list
                 href = urljoin(base_url, href)
 
             location_el = item.select_one(
-                "span.location, div.location, .job-location, span.city"
+                "span.location, div.location, .job-location, span.city, .pos_location"
             )
             location = location_el.get_text(strip=True) if location_el else ""
 

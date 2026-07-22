@@ -322,6 +322,31 @@ def test_anchor_title_generic_heuristic_unaffected_without_pos_name() -> None:
     assert _anchor_title(anchor) == "Platform Engineer"
 
 
+# ── ILS-035: .pos_location selector (same root cause as ILS-031, different field) ──
+
+def test_extract_jobs_uses_pos_location_for_location_raw() -> None:
+    """Aqua Security's Comeet WP-plugin pages use .pos_location, not any of the
+    generic location selectors — location_raw must not come back empty."""
+    html = f"<html><body>{_AQUA_STYLE_ANCHOR}</body></html>"
+    jobs = _extract_jobs_from_html(html, "Aqua Security", "https://www.aquasec.com")
+    assert len(jobs) == 1
+    assert jobs[0].location_raw == "Hyderabad, India"
+
+
+def test_extract_jobs_generic_location_selectors_unaffected() -> None:
+    """Companies using the existing span.location/.job-location conventions must be
+    completely unaffected — .pos_location is purely additive to the selector OR-list."""
+    html = """<html><body>
+      <a href="https://example.com/jobs/1">
+        <h3>Platform Engineer</h3>
+        <span class="location">Tel Aviv, Israel</span>
+      </a>
+    </body></html>"""
+    jobs = _extract_jobs_from_html(html, "ExampleCo", "https://example.com")
+    assert len(jobs) == 1
+    assert jobs[0].location_raw == "Tel Aviv, Israel"
+
+
 # ── dry-run guard ─────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio
