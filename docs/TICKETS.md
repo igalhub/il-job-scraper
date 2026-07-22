@@ -872,6 +872,94 @@ scope questions are resolved via an explicit plan-gate with igalhub.
 
 ---
 
+### ILS-032 — backup.path placeholder never configured; scheduled service reports failed despite pipeline success
+
+**Status:** TODO
+**Priority:** P1 (masks real service health)
+
+**Background:** Confirmed via the 2026-07-22 functional health check (verified independently
+against the live systemd unit and `config/settings.yaml`) that `backup.path` in
+`config/settings.yaml` is still the literal placeholder `"/path/to/backup/il-job-scraper"`,
+never configured to a real path. Every scheduled run's `ExecStartPost` (`python main.py backup`)
+crashes with `PermissionError: [Errno 13] Permission denied: '/path'` trying to `mkdir` under `/`.
+The `ExecStart` pipeline step itself succeeds (`status=0/SUCCESS`, real jobs
+scraped/scored/stored/notified) — confirmed for both the Sun 2026-07-19 (19 new jobs) and Tue
+2026-07-21 (2 new jobs) runs — but `systemctl --user status` shows the whole unit as
+`Active: failed` because of the post-hook crash.
+
+**Impact:** masks real service health. A genuine future pipeline failure would look identical to
+this cosmetic one at the `systemctl status` level — no way to distinguish "backup step failed
+because of an unconfigured path" from "the actual scrape/score/store pipeline broke" without
+digging into the journal every time.
+
+**Fix:** set `backup.path` to a real, writable path on the deployment machine. Decide during
+implementation whether this belongs in `settings.yaml` directly (tracked, so a placeholder like
+this is visible in review) or should move to `.env`-driven config (gitignored, avoids committing
+a real personal path) — weigh both before choosing. Confirm `python main.py backup` succeeds
+standalone after the fix, then confirm `ExecStartPost` succeeds on the next real scheduled run
+(Thu 2026-07-23 08:00) via `systemctl --user status`.
+
+**Not in scope:** no other backup-step behavior changes (retention, format, etc.) — just making
+the configured path real.
+
+---
+
+### ILS-033 — Firecrawl fallback logging crashes on Unicode under systemd's locale (silently eats real error detail)
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** Confirmed via the 2026-07-22 functional health check that both real scheduled
+runs (Sun 2026-07-19, Tue 2026-07-21) are full of `[firecrawl] Response parse error ... 'ascii'
+codec can't encode character '—' in position 34` on nearly every failed-company fallback
+attempt. Did not reproduce in an interactive dry-run the same day (clean `HTTP 401 Unauthorized`
+messages instead). Root cause is almost certainly environmental:
+`systemd/il-job-scraper.service` sets no `LANG`/`LC_ALL`/`PYTHONIOENCODING` — confirmed by direct
+inspection of the unit file — so the service runs under systemd's default minimal locale instead
+of the UTF-8 locale an interactive shell has, and something in the Firecrawl fallback path chokes
+on an em-dash character under that encoding.
+
+**Impact:** non-fatal (caught per-company, pipeline continues) but silently eats the real error
+detail for every Firecrawl fallback attempt in production, on every scheduled run — makes
+diagnosing actual Firecrawl fallback failures (as opposed to this encoding artifact) much harder.
+
+**Fix options to weigh during planning:**
+- Set `PYTHONIOENCODING=utf-8` (and/or `LANG=en_US.UTF-8`, `LC_ALL=en_US.UTF-8`) as `Environment=`
+  lines in `systemd/il-job-scraper.service` — simplest, environment-level fix.
+- Or fix the actual encode/decode call site in the Firecrawl fallback logging path to not assume
+  ASCII in the first place — more robust, addresses root cause rather than papering over it with
+  locale.
+
+Investigate which failure point in the code is actually doing the ASCII encode before deciding —
+the systemd env fix might just mask a real narrower encoding bug elsewhere.
+
+**Not in scope:** no other Firecrawl fallback behavior changes.
+
+---
+
+### ILS-034 — Lever source has zero companies configured: populate or retire?
+
+**Status:** TODO (design question, undecided — same pattern as ILS-030)
+**Priority:** P3
+
+**Background:** Confirmed via the 2026-07-22 functional health check and independent DB query
+(`SELECT source, COUNT(*) FROM jobs GROUP BY source` — `lever`: 0, all-time) and config audit
+(`grep -c lever_slug config/companies.yaml` → 0, vs. `greenhouse_slug` → 5) that the Lever source
+has never returned a single job. Root cause: no company in `config/companies.yaml` has a
+`lever_slug` field, so `get_lever_companies()` always returns empty and `_run_lever()` always
+returns `[]`. Not broken — the code path is fully wired, parallel to Greenhouse — just entirely
+unused.
+
+**Design question (not decided here):** populate `lever_slug` for a real target company that
+actually uses Lever for its job board, or accept Lever as dead-but-harmless infrastructure and
+note that explicitly in `docs/SPEC.md` so future audits don't re-flag it as a bug. Both are
+legitimate — this ticket documents the fork for igalhub's explicit call, same pattern as
+ILS-025/ILS-030.
+
+**Not in scope:** no code changes either direction until the design question above is resolved.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -906,3 +994,6 @@ scope questions are resolved via an explicit plan-gate with igalhub.
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
 | ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
 | ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | TODO |
+| ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | TODO |
+| ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | TODO |
+| ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |
