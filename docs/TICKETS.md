@@ -1118,6 +1118,48 @@ identified in the future, adding its `lever_slug` to `companies.yaml` is all tha
 
 ---
 
+### ILS-036 — Missing regression tests: `_safe_slug()` path traversal, SQL parameterization
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** Surfaced during a full-codebase security review (2026-07-23). The review found
+no HIGH/MEDIUM-confidence vulnerabilities, but two of its conclusions rest on static code reading
+rather than test coverage designed to catch a future regression:
+
+1. **`_safe_slug()` path traversal (`agents/analyser_agent.py:95`)** — strips all non-alphanumeric
+   characters to `_` before the result is used in `analyses/job_{id}_{company}_{role}.docx`,
+   which is why a scraped company/title containing `../` can't escape the `analyses/` directory.
+   Zero test coverage exists for this function (`grep -rn "_safe_slug" tests/` returns nothing) —
+   nothing currently confirms this behavior or would catch a regression if the sanitization logic
+   changes.
+2. **SQL injection safety in `storage/db.py`/`storage/exporter.py`** — every query currently uses
+   `?` parameterized placeholders, including the one f-string-built query
+   (`storage/exporter.py:101`, which only interpolates a hardcoded `WHERE`-clause skeleton, never
+   a value). This safety is incidental to "every query happens to use placeholders today," not
+   enforced by any test that would fail if a future change reintroduced string-interpolated
+   values.
+
+**Acceptance criteria:**
+- [ ] New tests for `_safe_slug()` covering: path-traversal sequences (`../`, `..\\`, absolute
+      paths), null bytes, and other non-alphanumeric input — confirm output never contains `/`,
+      `\`, or `..`
+- [ ] New regression test(s) in `tests/unit/test_db.py` (or equivalent) that pass a value
+      containing a SQL metacharacter (e.g. `'; DROP TABLE jobs; --`) through a DB-layer function
+      taking user/scraped-derived input (e.g. `update_job_status`, `get_filtered_jobs`) and assert
+      it is stored/queried literally, not executed as SQL
+- [ ] Existing test count (see `docs/SPEC.md`'s header) updated after QA signs off
+- [ ] Self-verification tier (pure test-addition, no production code change) — no `/qa-gate`
+      role-switch required per `CLAUDE.md`'s scoped QA-pass rules, but still mutation-tested per
+      the same rigor bar: confirm each new test actually fails if the underlying protection
+      (`_safe_slug()`'s regex, or a query's parameterization) is temporarily broken
+
+**Not in scope:** no production code changes anticipated — the review found the underlying code
+already correct; this ticket is purely about closing the test-coverage gap so that correctness is
+enforced going forward, not just true today by inspection.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1156,3 +1198,4 @@ identified in the future, adding its `lever_slug` to `companies.yaml` is all tha
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | DONE |
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
+| ILS-036 | Missing regression tests: `_safe_slug()` path traversal, SQL parameterization | TODO |
