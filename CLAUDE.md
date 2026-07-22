@@ -14,16 +14,99 @@ DB: data/il-job-scraper.db
 
 1. `git checkout -b feature/<name>` or `fix/<name>`
 2. Make changes + write/update tests
-3. `pytest tests/ -v --tb=short` — all 280 tests must pass
+3. `pytest tests/ -v --tb=short` — all 325 tests must pass
 4. `git add -p && git commit`
 5. `git checkout main && git merge --no-ff feature/<name>`
 6. `git push origin main`
 7. Update this file and the external brief if architecture/config/behaviour changed
 
 Planned improvements are tracked in `docs/TICKETS.md` — open a ticket there before starting any new feature.
-No PM/Developer/QA role separation; this project uses direct branch-based development.
 
 **.env must never be committed.** Run `git status` before every `git add`.
+
+## PM/Developer/QA Role Separation
+
+Adopted 2026-07-22 (ILS-025). This section describes WHO does each part of the Change
+Process above and where sign-off checkpoints sit — it does not change the mechanics
+in that section.
+
+**Role: PM** — owns `docs/TICKETS.md` and `docs/SPEC.md` (SPEC.md serves the
+PRD-equivalent role for this project already). Breaks work into tickets with
+acceptance criteria. Accepts/rejects completed work based on QA's report. Never
+writes implementation code.
+
+**Role: Developer** — implements one ticket at a time. Restates acceptance criteria
+before starting. Writes tests alongside code, in the same pass. Commits when tests
+pass. Never self-approves own work.
+
+**Role: QA** — verifies the ticket is done by running the test suite independently
+(not accepting Developer's reported pass count), actively tries to break the
+implementation, reports evidence to PM, never self-closes own work. Domain-specific
+addition for this project: prove a fix actually changes behavior via a before/after or
+working/broken comparison (e.g. the ILS-021 control-query A/B test — same query with
+and without the fix, confirming the difference is real), and mutation-test
+safety-critical new tests (temporarily break the underlying fix, confirm the relevant
+tests fail with a clear message, restore, confirm green again — as done for ILS-021
+and ILS-027), using real data where feasible (live JD text, real DB records) rather
+than synthetic-only examples.
+
+State the active role explicitly at the start of each response — never blend roles in
+a single turn. Finish one role's task, hand off explicitly, then switch.
+
+**Cadence:** one ticket at a time, always — never run straight through the backlog
+unsupervised. Ticket review before implementation starts is the highest-leverage
+checkpoint, and the one place human judgment is irreplaceable.
+
+**Per-ticket checklist:**
+- [ ] Ticket reviewed before implementation starts
+- [ ] Actual source read, not just a summary of it
+- [ ] Tests run independently, not just reported pass count accepted
+- [ ] Safety-critical tests mutation-tested
+- [ ] `git status`/`git diff` checked before trusting any state claim
+- [ ] No secret-bearing file in the staged commit
+- [ ] Committed immediately after approval, before the next ticket starts
+- [ ] Test count (`docs/SPEC.md`'s header — this project's established single
+      location, do NOT also add a second count to this file) updated after QA signs off
+
+**Scoped QA-pass requirement.** Tickets requiring a real, explicitly-declared QA phase
+(role-switch, not blended into Dev's own report) via `/qa-gate` before reporting to
+PM/ship-gate:
+- Anything writing to the DB (`storage/db.py` changes, schema changes, new write paths)
+- Anything touching idempotency/dedup logic (the `job_url` `INSERT OR IGNORE` pattern,
+  source-priority merges, the `migrate-linkedin-urls`-style score-merge-via-`max()`
+  pattern)
+- Any one-shot batch/migration/backfill operation
+- Anything affecting the CV Tailor's file-generation output
+- Anything the ticket's own author isn't confident falls outside this list — default
+  to requiring the QA phase when in doubt, not skipping it
+
+Tickets where Developer's rigorous self-verification stands in for a separate QA phase:
+- Config-only changes (e.g. ILS-021's URL quoting)
+- Documentation-only changes
+- Pure-function changes with clean, direct unit test coverage (e.g. ILS-027's cost
+  formula) — but still held to the same rigor bar as a declared QA phase:
+  mutation-tested, not just "tests pass"
+
+**How this composes with Cowork's own review** — two distinct layers, not redundant.
+For in-scope tickets: Dev implements → explicit QA role-switch inside the same Claude
+Code session (adversarial, via `/qa-gate`, reports ACCEPT/REJECT-style findings) → PM
+decision → THEN Cowork's outer ship-gate review happens on top, same as every ticket
+today. For out-of-scope tickets: Dev's self-verification substitutes for the internal
+QA phase, but Cowork's outer ship-gate review still happens unchanged either way.
+
+**Cowork's outer-loop role** (additive, not a replacement for the above). This project
+has operated across multiple long-running Cowork↔Claude Code handoff sessions, unlike
+simpler single-continuous-session sibling projects. Cowork plays an outer-loop role on
+top of everything above — performed on igalhub's behalf across sessions: scopes/opens
+tickets, holds cross-session continuity, performs the final plan-gate/ship-gate
+confirmation. The PM/Developer/QA cycle above still runs inside each Claude Code
+session/ticket exactly as described — this layer wraps it, does not replace it.
+
+**Never-delegate rule.** The final pre-publish security audit (git history blob scan,
+full clean-clone smoke test) is the human's alone — the same process that might have
+introduced a problem is poorly positioned to catch it. Already established practice on
+this project (ILS-017, marked "performed by igalhub, not Claude" in `docs/TICKETS.md`) —
+stated explicitly here for any future public-facing change.
 
 ## Critical Implementation Rules
 

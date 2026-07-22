@@ -564,36 +564,50 @@ doesn't handle). Not fixed here — this entry is investigation-scope only.
 
 ### ILS-025 — Design and document PM/Dev/QA role separation
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P3
 
-**Background:** `CLAUDE.md`'s change-process section currently has an uncommitted edit (made and
-confirmed by the project owner) changing:
+**Background:** `CLAUDE.md`'s change-process section carried an uncommitted placeholder edit
+through ILS-021–024, deliberately deferred to its own ticket rather than bundled into any of
+those. This ticket produces the actual design, not just a pointer to one.
 
-```
--No PM/Developer/QA role separation; this project uses direct branch-based development.
-+PM/Dev/QA role separation is being adopted (2026-07-16) — design pending, see open handoff docs.
-```
+**Decision: supplement, not replace.** The existing Change Process section (branch →
+implement+test → pytest → merge) stays completely intact — it describes HOW work happens. A new
+"PM/Developer/QA Role Separation" section is inserted immediately after it, describing WHO does
+each part and where sign-off checkpoints sit.
 
-That edit has been deliberately left uncommitted through ILS-021–024 — it's out of scope for each
-of those tickets and was explicitly deferred to its own ticket rather than bundled in. The
-"see open handoff docs" reference in the pending edit does not currently point to any concrete
-design — neither `docs/CC_Handoff_2026-07-16_source-redesign.md` nor any other doc in the repo
-contains a PM/Dev/QA role-separation plan. This ticket needs to produce one, not just find one.
+**Design summary** (full text in `CLAUDE.md`):
+- **PM** owns `docs/TICKETS.md`/`docs/SPEC.md`, breaks work into tickets with acceptance
+  criteria, accepts/rejects based on QA's report, never writes code.
+- **Developer** implements one ticket at a time, restates acceptance criteria before starting,
+  writes tests alongside code, never self-approves.
+- **QA** verifies independently (doesn't accept Developer's reported pass count), actively tries
+  to break the implementation, and — the domain-specific addition for this project — proves a
+  fix actually changes behavior via a before/after comparison (the pattern already used in
+  ILS-021's control-query A/B test) and mutation-tests safety-critical new tests (the pattern
+  already used in ILS-021 and ILS-027), using real data where feasible.
+- **Scoped QA-pass requirement**: a real, explicit `/qa-gate` phase is required for DB writes,
+  idempotency/dedup logic, batch/migration operations, and CV Tailor file-generation changes.
+  Config-only, docs-only, and clean pure-function changes can rely on Developer's rigorous
+  self-verification instead — but held to the same mutation-testing bar, not just "tests pass."
+- **Composes with Cowork's outer-loop role** (additive, not redundant): Cowork scopes tickets
+  and performs the final plan-gate/ship-gate confirmation across sessions; the PM/Dev/QA cycle
+  runs inside each session/ticket underneath that.
+- **Never-delegate rule** restated explicitly: the final pre-publish security audit stays the
+  human's alone (already established practice per ILS-017).
 
-**Scope:**
-- Define what PM/Dev/QA role separation means for this project in practice: who (or which
-  Claude Code session/role) owns ticket acceptance criteria, who implements, who tests adversarially
-  — mirroring the global `~/.claude/CLAUDE.md` "Multi-Ticket Project Workflow" section this user
-  already uses on other projects, adapted for this repo's actual size and solo-maintainer context.
-- Decide whether this replaces or supplements the current "Change process" section (branch → implement
-  + tests → pytest → merge) already in `CLAUDE.md`.
-- Update `CLAUDE.md` with the finalized process in the same commit as this ticket's `TICKETS.md`
-  entry being marked DONE — per this project's own docs-never-diverge-from-process convention.
+Design verified against `project-template/CLAUDE.md` (canonical base) and three sibling projects
+already using this pattern (docker-sentinel, expiry-watcher, kube-sentinel — kube-sentinel
+completed 12 tickets this way), plus `claude-config`'s `/dev` and `/qa-gate` command
+definitions — not invented from scratch.
 
-**Not started.** No design work done yet — this entry exists to formally track the already-pending,
-already-confirmed-intentional `CLAUDE.md` edit so it stops appearing as perpetual uncommitted diff
-noise in `git status` across every future ticket.
+**Two stale test-count references fixed in the same pass** (found while implementing this
+ticket, same failure mode already seen elsewhere in this project's docs): CLAUDE.md's Change
+Process step 3 said "280 tests" (actual: 325); `docs/SPEC.md`'s Section 12 header said "297
+tests... as of v6.29" (actual: 325, three versions behind — v6.30 through v6.35 had each updated
+their own changelog entry's count but never the header).
+
+**Test delta:** none (docs-only ticket; no code or test changes).
 
 ---
 
@@ -820,7 +834,7 @@ above is resolved.
 | ILS-022 | Seniority detection: wider scan window + regex years-of-experience | DONE |
 | ILS-023 | Seniority word-boundary matching (fix substring-within-word false positives) | DONE |
 | ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | TODO |
-| ILS-025 | Design and document PM/Dev/QA role separation | TODO |
+| ILS-025 | Design and document PM/Dev/QA role separation | DONE |
 | ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |
 | ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
