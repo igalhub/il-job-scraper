@@ -874,7 +874,7 @@ scope questions are resolved via an explicit plan-gate with igalhub.
 
 ### ILS-032 — backup.path placeholder never configured; scheduled service reports failed despite pipeline success
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P1 (masks real service health)
 
 **Background:** Confirmed via the 2026-07-22 functional health check (verified independently
@@ -892,12 +892,22 @@ this cosmetic one at the `systemctl status` level — no way to distinguish "bac
 because of an unconfigured path" from "the actual scrape/score/store pipeline broke" without
 digging into the journal every time.
 
-**Fix:** set `backup.path` to a real, writable path on the deployment machine. Decide during
-implementation whether this belongs in `settings.yaml` directly (tracked, so a placeholder like
-this is visible in review) or should move to `.env`-driven config (gitignored, avoids committing
-a real personal path) — weigh both before choosing. Confirm `python main.py backup` succeeds
-standalone after the fix, then confirm `ExecStartPost` succeeds on the next real scheduled run
-(Thu 2026-07-23 08:00) via `systemctl --user status`.
+**Resolution (2026-07-22):** scoping decision — no dedicated backup drive is actually in use
+(igalhub confirmed), so rather than configuring `backup.path` to point at a real drive, the fix was
+to remove the placeholder override entirely and let `main.py`'s `backup()` fall through to its
+own existing, already-correct default (`Path.home() / ".il-job-scraper-backup"`, line ~156). The
+"real fix" here was deletion, not new config — the code path was fine all along; only the
+placeholder override was broken. `docs/SPEC.md` corrected in 5 places (one more than originally
+estimated) that described `/path/to/backup/il-job-scraper` as a real, intended target, including
+a "900GB free on backup drive" line that was always aspirational and never actually configured.
+
+**Fix (as implemented):** removed the `backup:` block from `config/settings.yaml` (confirmed via
+grep that no other code references the `backup` settings key, and `startup_check.py`'s
+`_REQUIRED` schema has no `backup` section, so nothing else depends on it being present).
+Confirmed `python main.py backup` succeeds standalone, creating a real file at
+`~/.il-job-scraper-backup/il-job-scraper_YYYYMMDD.db`. Live `ExecStartPost` confirmation will
+happen naturally at the next scheduled run (Thu 2026-07-23 08:00) — check via
+`systemctl --user status il-job-scraper.service` after it fires.
 
 **Not in scope:** no other backup-step behavior changes (retention, format, etc.) — just making
 the configured path real.
@@ -994,6 +1004,6 @@ ILS-025/ILS-030.
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
 | ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
 | ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | TODO |
-| ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | TODO |
+| ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | TODO |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |
