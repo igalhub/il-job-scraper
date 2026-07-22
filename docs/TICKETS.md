@@ -685,6 +685,113 @@ and LinkedIn is eventually re-enabled (ILS-029), not calculated here.
 
 ---
 
+### ILS-028 — Audit 13 companies stuck failing careers-page scraping; correct a false premise along the way
+
+**Status:** DONE
+**Priority:** P1
+
+**Original premise (INCORRECT — corrected during this ticket, see below):** this ticket started
+from the assumption that `storage/db.py::increment_company_failures()`'s auto-flip of a
+company's DB `scraper` column to `linkedin_only` after 3 consecutive failures was actually
+causing 13 companies (Allot, Armis, Cellebrite, Datorama, Fiverr, Innovid, Outbrain, Perion,
+Radware, SentinelOne, Sisense, Taboola, WalkMe) to be silently skipped by the careers agent,
+with no automatic recovery path. That framing is **wrong** and is being corrected here rather
+than carried forward.
+
+**What's actually true, traced through the real code path:** `orchestrator.run()` calls
+`get_active_companies()` (`config/loader.py:27-28`), which reads `load_companies()` —
+**straight from `config/companies.yaml`**, never touching the DB. `careers_agent.run()`'s
+eligibility filter (`c.get("scraper", "full") != "linkedin_only"`) operates on that
+YAML-sourced list. `python main.py list-companies` also reads straight from YAML
+(`main.py:264`). Checked all 13 companies' actual YAML entries directly: **every one already
+said `scraper: full`** — none were ever `linkedin_only` in the seed file. The DB's
+`scraper`/`consecutive_failures` columns that `increment_company_failures()` writes to are
+**never read back** by any eligibility check or by `list-companies`. The DB flag some of these
+companies accumulated was inert bookkeeping, not a functioning skip mechanism — it created a
+misleading impression (to anyone inspecting the DB directly, including this session's own
+earlier "give me full status" pass) that these companies were being protected from repeated
+failed attempts, when in fact the orchestrator kept attempting every one of them on every real
+run for ~12 consecutive runs straight, genuinely failing each time.
+
+**What this ticket's real deliverable turned out to be:** diagnosis and a documentation/data
+correction, not "recovery" — there was nothing to recover, since nothing was actually being
+skipped. That's a smaller, more modest outcome than originally scoped, and that's fine; it
+replaces a false belief (13 companies protected-but-stuck) with an accurate one (13 companies
+failing for real, now individually diagnosed) plus a DB hygiene cleanup so the misleading state
+doesn't persist for the next person who inspects it directly.
+
+**Per-company outcome (all 13 tested via `python main.py run --company "X" --dry-run --agent
+careers`):**
+
+| Company | Result | Cause |
+|---|---|---|
+| Allot | Fails | HTTP 200, but scraper extracted zero jobs — page structure/selector mismatch |
+| Datorama | Fails | HTTP 200, zero jobs extracted — same class of selector mismatch |
+| Sisense | Fails | HTTP 200 (both Playwright and httpx), zero jobs extracted — same class |
+| Armis | Fails | HTTP 403 Forbidden — bot-blocking. Not pursuing a workaround for a personal job-search tool; accepted limitation |
+| Cellebrite | Fails | HTTP 403 Forbidden — bot-blocking, same accepted-limitation call |
+| Fiverr | Fails | HTTP 404 on `careers_url`. Tried `/jobs` (returns 200 via curl with a browser UA) as a quick fix — but the real scraper pipeline (Playwright + httpx) still gets 403/zero jobs against it, so this isn't a clean fix; reverted, documented unresolved |
+| SentinelOne | Fails | HTTP 404 on `careers_url`; tried 2 redirect-following variants including a Greenhouse board guess, all dead-end in 404. No quick fix found; documented unresolved |
+| Innovid, Outbrain, Perion, Radware, Taboola, WalkMe | **Inconclusive** | This sandbox's network signal is untrustworthy for these 6 specifically — `www.radware.com` resolves and returns HTTP 302 via `curl`/`getent`, yet Playwright reported `ERR_NAME_NOT_RESOLVED` for it; the other 5 (all ad-tech/content-recommendation-adjacent domains) fail DNS resolution at the shell level entirely, a pattern consistent with a category-based DNS blocklist in this sandbox rather than 5 major companies' sites being simultaneously down. Whether these 6 genuinely fail in the real production environment is still open — cannot be resolved from this sandbox |
+
+**DB hygiene (not the architectural fix — see ILS-030):** since the `scraper`/
+`consecutive_failures` columns are confirmed non-functional but still visible to anyone
+inspecting the DB directly, reset to a non-misleading state for all 13: `scraper: full`,
+`consecutive_failures: 0`. `config/companies.yaml` left untouched (no working URL fix was found
+for either Fiverr or SentinelOne).
+
+**Acceptance criteria:**
+- [x] Corrected the ticket's own framing rather than carrying forward the incorrect premise
+- [x] All 13 companies tested individually; 7 confirmed-with-cause, 6 inconclusive
+      (sandbox-network-artifact, not real signal)
+- [x] DB hygiene reset applied to all 13 (`scraper: full`, `consecutive_failures: 0`)
+- [x] No code changes to `get_active_companies()`, `careers_agent.py`, or any eligibility path —
+      that's ILS-030's open design question, not resolved here
+- [x] CLAUDE.md's Critical Implementation Rules updated with the corrected, accurate rule (not
+      the originally-planned inaccurate "no recovery path" framing)
+- [x] docs/SPEC.md §1.6 corrected: `companies.yaml`, not the DB, is the sole source of truth for
+      scraper eligibility today
+
+**Follow-up:** ILS-030 (new ticket, investigation/design only) tracks the real open question —
+whether to wire the DB state into eligibility so repeated real failures eventually and
+automatically skip a company, or retire `consecutive_failures` to a pure reporting signal (it's
+already surfaced in the ILS-012 dashboard) that a human acts on manually via `set-scraper`. Not
+decided here — igalhub's explicit call needed, same pattern as ILS-025.
+
+---
+
+### ILS-030 — auto-degrade DB state is never read back into scraping eligibility: wire it up or retire it?
+
+**Status:** TODO (investigation/design only — no implementation, no decision made)
+**Priority:** P2
+
+**Background:** surfaced during ILS-028's audit. `storage/db.py::increment_company_failures()`
+writes to the `companies` table's `scraper` and `consecutive_failures` columns on every
+careers-page scrape failure, auto-flipping `scraper` to `linkedin_only` at 3 consecutive
+failures. But `get_active_companies()` (`config/loader.py:27-28`) — the function
+`orchestrator.run()` actually calls to decide which companies to scrape — reads
+`load_companies()`, which parses `config/companies.yaml` directly and never touches the DB.
+`careers_agent.run()`'s eligibility filter and `python main.py list-companies` both operate on
+that same YAML-sourced list. The DB columns are written but never read back by anything that
+gates real behavior — confirmed by direct trace of all three call sites, not assumed.
+
+**Open design question (not resolved here):** should this be wired up so repeated real
+failures automatically and eventually cause a company to be skipped (the behavior the original
+code's naming and comments imply was intended), or should `config/companies.yaml` remain the
+sole, human-edited source of truth for scraper eligibility, with `consecutive_failures` reduced
+to a pure reporting/dashboard signal (already surfaced in the ILS-012 dashboard) that a human
+acts on manually via `set-scraper`? Both are legitimate designs with real tradeoffs (automatic
+wiring risks silently dropping a company that's actually fine after a transient blip; manual-only
+requires a human to notice and act, but keeps the YAML file as an honest, auditable single
+source of truth). **This ticket does not decide** — it documents the fork for igalhub's explicit
+call, same pattern as ILS-025.
+
+**Not in scope for this ticket:** implementing either direction. No code changes to
+`get_active_companies()`, `careers_agent.py`, or any eligibility path until the design question
+above is resolved.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -716,3 +823,5 @@ and LinkedIn is eventually re-enabled (ILS-029), not calculated here.
 | ILS-025 | Design and document PM/Dev/QA role separation | TODO |
 | ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |
 | ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
+| ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
+| ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
