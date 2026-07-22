@@ -343,6 +343,21 @@ def reset_company_failures(company_name: str, db_path: Path = DB_PATH) -> None:
         conn.close()
 
 
+def get_degraded_companies(threshold: int = 3, db_path: Path = DB_PATH) -> list[str]:
+    """Names of companies at or above `threshold` consecutive careers-page scrape
+    failures. Reporting only — does not affect scraping eligibility (ILS-030:
+    config/companies.yaml remains the sole source of truth for that)."""
+    conn = get_connection(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT name FROM companies WHERE consecutive_failures >= ? ORDER BY name",
+            (threshold,),
+        ).fetchall()
+        return [row["name"] for row in rows]
+    finally:
+        conn.close()
+
+
 def update_job_status(job_id: int, status: str, db_path: Path = DB_PATH) -> None:
     conn = get_connection(db_path)
     try:

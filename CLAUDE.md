@@ -160,10 +160,15 @@ verification detail.
 confirmed by tracing `orchestrator.run()` → `get_active_companies()` → `load_companies()`
 (`config/loader.py:27-28`), which reads YAML only. The DB's `scraper`/`consecutive_failures`
 columns are recorded by `increment_company_failures()`/`reset_company_failures()` but are NOT
-currently read back by `get_active_companies()`, `careers_agent.py`'s eligibility filter, or
+read back by `get_active_companies()`, `careers_agent.py`'s eligibility filter, or
 `python main.py list-companies` — do not assume writing to them (including via `set-scraper`,
-which only updates the DB) changes what actually gets scraped. See ILS-030 (docs/TICKETS.md)
-for the open, undecided design question of whether to wire this up or retire it.
+which only annotates the DB for record-keeping) changes what actually gets scraped. This is a
+deliberate design decision (ILS-030, 2026-07-23), not an open question — automatic wiring was
+rejected because `reset_company_failures()` self-heals the counter on any successful scrape, but
+an auto-flipped-and-skipped company would have no path back to a reset. Instead,
+`consecutive_failures >= 3` is surfaced directly in the Telegram digest (`RunSummary
+.degraded_companies`, `notifications/telegram.py::send_digest()`) so the signal can't sit
+unnoticed the way it did before ILS-028 caught it.
 
 **`.env` values must never be left as unedited copies of `.env.example`'s placeholder text** —
 a placeholder like `your_key_here` (or worse, one with a trailing inline comment) passes any

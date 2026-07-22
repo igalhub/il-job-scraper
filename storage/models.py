@@ -61,3 +61,4 @@ class RunSummary(BaseModel):
     status: str  # success | failed | partial
     sources: dict[str, int]
     estimated_cost: Optional[dict] = None
+    degraded_companies: list[str] = []

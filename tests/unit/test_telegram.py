@@ -186,6 +186,55 @@ async def test_digest_returns_false_when_no_credentials(monkeypatch: pytest.Monk
     assert result is False
 
 
+@pytest.mark.asyncio
+@respx.mock
+async def test_digest_flags_degraded_companies(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS-030: companies at consecutive_failures >= 3 must be flagged in the digest
+    itself, not left dashboard-only — a working signal sitting unnoticed (ILS-028)
+    was the actual failure mode this replaces."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    summary = make_summary(degraded_companies=["Armis", "Cellebrite"])
+    result = await send_digest(summary)
+
+    assert result is True
+    assert "2 companies failing repeatedly" in captured["text"]
+    assert "Armis" in captured["text"]
+    assert "Cellebrite" in captured["text"]
+    assert "list-companies" in captured["text"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_digest_omits_degraded_section_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Regression guard: no degraded companies means no section at all, matching
+    the existing conditional-section pattern (expired_str, cost_str)."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    result = await send_digest(make_summary(degraded_companies=[]))
+
+    assert result is True
+    assert "failing repeatedly" not in captured["text"]
+
+
 # ── send_tailor_complete ──────────────────────────────────────────────────
 
 @pytest.mark.asyncio

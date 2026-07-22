@@ -114,6 +114,16 @@ async def send_digest(summary: RunSummary) -> bool:
     if summary.errors > 0:
         text += f"\n⚠️ {summary.errors} scrape errors — check errors.log"
 
+    # ILS-030: consecutive_failures (config/companies.yaml stays the sole source of
+    # truth for real scraping eligibility) surfaced here instead of dashboard-only,
+    # since a working signal sitting unnoticed was the actual failure mode (ILS-028).
+    if summary.degraded_companies:
+        names = ", ".join(html.escape(name) for name in summary.degraded_companies)
+        text += (
+            f"\n⚠️ {len(summary.degraded_companies)} companies failing repeatedly: "
+            f"{names} — check <code>python main.py list-companies</code>"
+        )
+
     return await send_message(text)
 
 
