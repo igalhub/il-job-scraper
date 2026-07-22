@@ -165,6 +165,16 @@ currently read back by `get_active_companies()`, `careers_agent.py`'s eligibilit
 which only updates the DB) changes what actually gets scraped. See ILS-030 (docs/TICKETS.md)
 for the open, undecided design question of whether to wire this up or retire it.
 
+**`.env` values must never be left as unedited copies of `.env.example`'s placeholder text** —
+a placeholder like `your_key_here` (or worse, one with a trailing inline comment) passes any
+`bool()`/truthiness "is this configured" check and fails silently or confusingly downstream,
+rather than cleanly signaling "not configured." Concrete incident: ILS-033 (2026-07-22) —
+`.env`'s `FIRECRAWL_API_KEY` was left as the literal `your_key_here   # optional — leave
+blank...` placeholder; `is_available()`'s truthiness check passed it as configured, and the
+em-dash embedded in the trailing comment crashed `httpx`'s ASCII header encoding on every
+Firecrawl call, in production, for every scheduled run — never once actually reaching
+Firecrawl's servers.
+
 ## Key File Locations
 
 | What | Where |
