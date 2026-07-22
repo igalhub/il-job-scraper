@@ -62,11 +62,11 @@ def _check_missed_runs(db_path: Path, settings: dict) -> tuple[int, str | None]:
     return 0, None
 
 
-def _estimate_cost(linkedin_queries: int, new_jobs_scored: int) -> dict:
+def _estimate_cost(linkedin_results: int, new_jobs_scored: int) -> dict:
     """Rough cost estimate for this run."""
     settings = load_settings()
-    apify_cost_per_run = settings.get("apify", {}).get("cost_per_run", 0.006)
-    apify_cost = round(linkedin_queries * apify_cost_per_run, 4)
+    apify_cost_per_result = settings.get("apify", {}).get("cost_per_result", 0.001)
+    apify_cost = round(linkedin_results * apify_cost_per_result, 4)
     # Claude scoring: ~$0.0001 per job (Sonnet 4.6 with prompt caching)
     claude_cost = round(new_jobs_scored * 0.0001, 4)
     return {"apify": apify_cost, "claude": claude_cost, "total": round(apify_cost + claude_cost, 4)}
@@ -196,7 +196,7 @@ async def run(
 
     completed_at = datetime.now(timezone.utc).isoformat()
     cost = _estimate_cost(
-        linkedin_queries=len(load_settings().get("roles", {}) or {}) or 8,
+        linkedin_results=sources.get("linkedin", 0),
         new_jobs_scored=new_count,
     )
 

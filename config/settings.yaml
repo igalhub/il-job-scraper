@@ -43,7 +43,9 @@ cleanup:
   eligible_statuses: [rejected, expired]
 
 apify:
-  cost_per_run: 0.006
+  # $1 per 1,000 results (~$0.001/result), usage-based — confirmed against the actor's
+  # own listing (apify.com/curious_coder/linkedin-jobs-scraper). Not a flat per-query rate.
+  cost_per_result: 0.001
   min_balance_usd: 1.0
 
 notifications:

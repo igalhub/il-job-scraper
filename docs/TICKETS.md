@@ -621,6 +621,70 @@ point.
 
 ---
 
+### ILS-027 — Cost-estimate accuracy: Apify billed per-result, not per-query
+
+**Status:** DONE
+**Priority:** P1
+
+**Problem:** `agents/orchestrator.py::_estimate_cost()` (lines 65-72) computes Apify cost as
+`linkedin_queries × settings["apify"]["cost_per_run"]` (flat 0.006/query) — ignoring actual
+result volume entirely. Confirmed via web search against Apify's own listing
+(apify.com/curious_coder/linkedin-jobs-scraper): this actor bills $1 per 1,000 results
+(~$0.001/result), usage-based, not a flat per-query rate.
+
+Worse, the call site (lines 198-199) computes `linkedin_queries` as
+`len(load_settings().get("roles", {}) or {}) or 8` — `settings.yaml` has no top-level `roles`
+key, so this expression **always** evaluates to the literal `8`, regardless of config and
+regardless of whether LinkedIn is even enabled. This is why every digest — including every run
+since `sources.linkedin: false` — has shown "Est. cost: ~$0.05" no matter what actually
+happened, confirmed against real Telegram history across 3 separate runs. The estimate could
+never have warned anyone the Apify balance was running low, and won't going forward, unless
+fixed properly.
+
+**Already resolved, no new plumbing needed:** `orchestrator.py:146` sets
+`sources["linkedin"] = len(linkedin_jobs)` on every run where LinkedIn actually executes — the
+real per-run LinkedIn result count is already captured in the `sources` dict (and persisted via
+`sources_summary` in the `runs` table). `sources["linkedin"]` is only set inside the
+`linkedin_enabled` block (line 141), so it's absent (not zero) when disabled —
+`sources.get("linkedin", 0)` at the cost-estimate call site handles this correctly, including
+`--agent careers`/`--agent boards` single-agent runs where LinkedIn was never attempted.
+
+**Fix:** rework `_estimate_cost()` to charge `sources.get("linkedin", 0) × apify.cost_per_result`
+instead of the broken query-count expression. Rename `config/settings.yaml`'s
+`apify.cost_per_run: 0.006` → `apify.cost_per_result: 0.001` (comment citing the Apify listing).
+Update `startup_check.py`'s `_REQUIRED` schema (line 36), `README.md`'s config table (line 88),
+and `tests/unit/test_startup.py`'s mock fixture (line 132) in the same commit — `validate_settings()`
+aborts every run, including `--dry-run`, if a required config key goes missing, and renaming the
+YAML key without updating the schema would trigger exactly that failure mode.
+
+**Acceptance criteria:**
+- [x] `_estimate_cost()` takes actual LinkedIn result count via `sources.get("linkedin", 0)`, not
+      a query count
+- [x] Call site (lines 198-199) no longer computes the broken `len(load_settings().get("roles",
+      {}) or {}) or 8` expression
+- [x] `config/settings.yaml`: `cost_per_run` → `cost_per_result: 0.001`
+- [x] `startup_check.py`, `README.md`, `tests/unit/test_startup.py` updated in the same commit
+- [x] New/updated tests: cost scales with result volume; cost is 0 when LinkedIn disabled or not
+      attempted this run
+- [x] `python main.py run --dry-run` completes without a config-validation abort — confirmed
+      (exit 0, "Run complete... status=success")
+- [x] docs/SPEC.md changelog entry
+
+**Implementation note:** `_estimate_cost()`'s `linkedin_queries` param renamed to
+`linkedin_results` to match what it now actually represents. New `tests/unit/test_orchestrator.py`
+(no prior unit-level test file existed for this module) adds 4 direct tests against
+`_estimate_cost()`; mutation-tested (hardcoded `apify_cost` to a constant, confirmed all 4 fail
+with clear messages, reverted, confirmed green again).
+
+**Test delta:** 321→325 (4 new tests).
+
+**Context for later (ILS-029 relevance):** if the ILS-021 quoting fix holds up at scale, real
+LinkedIn cost under this corrected model may land closer to the original ~82%-reduction figure
+than a "NOT was inert" pessimistic scenario — worth checking against real data once this ships
+and LinkedIn is eventually re-enabled (ILS-029), not calculated here.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -651,3 +715,4 @@ point.
 | ILS-024 | Investigate Aqua Security title-concatenation (scraping data quality) | TODO |
 | ILS-025 | Design and document PM/Dev/QA role separation | TODO |
 | ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |
+| ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
