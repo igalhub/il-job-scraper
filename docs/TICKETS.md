@@ -916,34 +916,58 @@ the configured path real.
 
 ### ILS-033 — Firecrawl fallback logging crashes on Unicode under systemd's locale (silently eats real error detail)
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P2
 
-**Background:** Confirmed via the 2026-07-22 functional health check that both real scheduled
-runs (Sun 2026-07-19, Tue 2026-07-21) are full of `[firecrawl] Response parse error ... 'ascii'
-codec can't encode character '—' in position 34` on nearly every failed-company fallback
-attempt. Did not reproduce in an interactive dry-run the same day (clean `HTTP 401 Unauthorized`
-messages instead). Root cause is almost certainly environmental:
-`systemd/il-job-scraper.service` sets no `LANG`/`LC_ALL`/`PYTHONIOENCODING` — confirmed by direct
-inspection of the unit file — so the service runs under systemd's default minimal locale instead
-of the UTF-8 locale an interactive shell has, and something in the Firecrawl fallback path chokes
-on an em-dash character under that encoding.
+**Original hypothesis (wrong):** both real scheduled runs (Sun 2026-07-19, Tue 2026-07-21) were
+full of `[firecrawl] Response parse error ... 'ascii' codec can't encode character '—' in
+position 34` on nearly every failed-company fallback attempt. Did not reproduce in an interactive
+dry-run the same day. Suspected `systemd/il-job-scraper.service`'s missing
+`LANG`/`LC_ALL`/`PYTHONIOENCODING` (confirmed absent by direct inspection) as an environmental
+cause — the service running under systemd's minimal locale instead of an interactive shell's
+UTF-8 one. `Environment=PYTHONIOENCODING=utf-8`/`LANG=en_US.UTF-8`/`LC_ALL=en_US.UTF-8` were added
+to the unit on this basis. **This hypothesis was wrong** — a live incident that same evening
+(an accidentally-triggered real production run, after the `Environment=` lines were already
+applied and `daemon-reload`d) reproduced the identical crash anyway, proving the fix was a no-op
+for this specific bug.
 
-**Impact:** non-fatal (caught per-company, pipeline continues) but silently eats the real error
-detail for every Firecrawl fallback attempt in production, on every scheduled run — makes
-diagnosing actual Firecrawl fallback failures (as opposed to this encoding artifact) much harder.
+**Real root cause (found by direct file inspection, no live repro needed):** `.env`'s
+`FIRECRAWL_API_KEY` line was the literal, unedited placeholder copied from `.env.example`,
+comment included: `your_key_here   # optional — leave blank to skip Firecrawl`. `is_available()`
+(`mcp/firecrawl.py`) only checks truthiness (`bool(os.getenv(...))`), so this garbage string
+passed as "configured." The em-dash in `— leave blank` sits at index 27 of that raw value; the
+actual request header built is `f"Bearer {api_key}"` (`"Bearer "` = 7 chars), landing the
+em-dash at index 34 — an exact match to the crash's reported position. `httpx`'s header-encoding
+hardcodes ASCII (`_normalize_header_value()` in `httpx/_models.py`: `value.encode(encoding or
+"ascii")` — a literal, not locale-driven), which is what actually throws, while *constructing*
+the outgoing request — before any bytes ever reached Firecrawl's servers. Firecrawl had never
+been successfully called even once, including during the 2026-07-22 incident run; at the time
+this was diagnosed, igalhub had never actually signed up for Firecrawl.
 
-**Fix options to weigh during planning:**
-- Set `PYTHONIOENCODING=utf-8` (and/or `LANG=en_US.UTF-8`, `LC_ALL=en_US.UTF-8`) as `Environment=`
-  lines in `systemd/il-job-scraper.service` — simplest, environment-level fix.
-- Or fix the actual encode/decode call site in the Firecrawl fallback logging path to not assume
-  ASCII in the first place — more robust, addresses root cause rather than papering over it with
-  locale.
+**Resolution:** igalhub signed up for Firecrawl's free tier (1,000 credits/month) and configured a
+real key in `.env`, restoring the originally-designed third-tier fallback (`docs/SPEC.md`'s
+strategy: Playwright → httpx+BS4 → Firecrawl → skip) instead of just disabling it. An initial
+"disable Firecrawl rather than configure a real key" decision (clearing `.env`'s
+`FIRECRAWL_API_KEY` and relying on the existing `is_available()`/`if not api_key: return ""`
+guard in `mcp/firecrawl.py`) was implemented and verified first, before this real-key decision
+superseded it — the guard itself needed no code change either way, since it was always correct
+once the value was genuinely empty (or genuinely a real key) instead of garbage-truthy.
+`.env.example`'s `FIRECRAWL_API_KEY` line fixed so the original placeholder-with-inline-comment
+bug can't happen the same way again — the `# optional — leave blank...` comment moved to its own
+line above the key instead of an inline trailing comment, since the inline-comment format is
+exactly what made a verbatim copy-paste produce a truthy garbage value instead of an obviously-
+empty one. This fix is unaffected by the disable-vs-configure decision — it's the right template
+either way.
 
-Investigate which failure point in the code is actually doing the ASCII encode before deciding —
-the systemd env fix might just mask a real narrower encoding bug elsewhere.
+**On the `Environment=` lines from the wrong hypothesis:** kept in `systemd/il-job-scraper.service`
+as harmless, reasonable general hygiene for a service that logs arbitrary scraped web content —
+but they are **not** what fixed this bug and should not be described as such.
 
-**Not in scope:** no other Firecrawl fallback behavior changes.
+**Impact (corrected):** non-fatal, but every Firecrawl fallback attempt in production was
+silently guaranteed to fail before ever reaching the network — not an occasional external-content
+edge case, a 100%-of-the-time internal misconfiguration.
+
+**Not in scope:** no other Firecrawl fallback behavior changes; no code changes to `mcp/firecrawl.py`.
 
 ---
 
@@ -1005,5 +1029,5 @@ ILS-025/ILS-030.
 | ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
 | ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | TODO |
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
-| ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | TODO |
+| ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |
