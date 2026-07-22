@@ -610,7 +610,7 @@ respx>=0.21
       "command": "npx",
       "args": [
         "@modelcontextprotocol/server-sqlite",
-        "/home/igalv/il-job-scraper/data/il-job-scraper.db"
+        "/home/igalv/claudecode/projects/il-job-scraper/data/il-job-scraper.db"
       ]
     }
   }
@@ -1486,7 +1486,10 @@ company_exclude:
 
 ## 11. SYSTEMD DEPLOYMENT
 
-### `/etc/systemd/system/il-job-scraper.service`
+### `~/.config/systemd/user/il-job-scraper.service`
+User-level unit (not system-level) — no `User=` directive (causes a `GROUP` error in user
+units, ILS-006), and `%h` resolves to the invoking user's home directory so the file works
+unedited regardless of username:
 ```ini
 [Unit]
 Description=IL Job Scraper — three-times-weekly job scraper (Sun/Tue/Thu)
@@ -1495,22 +1498,21 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-User=igalv
-WorkingDirectory=/home/igalv/il-job-scraper
-EnvironmentFile=/home/igalv/il-job-scraper/.env
-ExecStart=/home/igalv/il-job-scraper/.venv/bin/python main.py run --dashboard
-ExecStartPost=/home/igalv/il-job-scraper/.venv/bin/python main.py backup
+WorkingDirectory=%h/claudecode/projects/il-job-scraper
+EnvironmentFile=%h/claudecode/projects/il-job-scraper/.env
+Environment=PYTHONIOENCODING=utf-8
+Environment=LANG=en_US.UTF-8
+Environment=LC_ALL=en_US.UTF-8
+ExecStart=%h/claudecode/projects/il-job-scraper/.venv/bin/python main.py run --dashboard
+ExecStartPost=%h/claudecode/projects/il-job-scraper/.venv/bin/python main.py backup
 StandardOutput=journal
 StandardError=journal
-
-[Install]
-WantedBy=multi-user.target
 ```
 
-### `/etc/systemd/system/il-job-scraper.timer`
+### `~/.config/systemd/user/il-job-scraper.timer`
 ```ini
 [Unit]
-Description=Run IL Job Scraper on Sunday, Tuesday and Thursday at 08:00
+Description=Run IL Job Scraper on Sunday, Tuesday, and Thursday at 08:00
 
 [Timer]
 OnCalendar=Sun,Tue,Thu *-*-* 08:00:00
@@ -1522,18 +1524,19 @@ WantedBy=timers.target
 ```
 
 ### Enable
+User-level unit — no `sudo`:
 ```bash
-sudo systemctl daemon-reload
-sudo systemctl enable --now il-job-scraper.timer
-sudo systemctl status il-job-scraper.timer
-journalctl -u il-job-scraper.service -f
+systemctl --user daemon-reload
+systemctl --user enable --now il-job-scraper.timer
+systemctl --user status il-job-scraper.timer
+journalctl --user -u il-job-scraper.service -f
 ```
 
 ---
 
 ## 12. TESTING SUITE
 
-**Current: 325 tests passing. Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
+**Current: 332 tests passing. Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
 
 ### Structure
 ```
@@ -2142,7 +2145,7 @@ Savings vs v1 (daily, Bright Data, Sonnet, no caching): **~$70–95/month**.
 # dedicated backup drive. DB is a few MB; daily backups are negligible either way.
 
 # Optional: add to systemd as a post-run hook
-ExecStartPost=/home/igalv/il-job-scraper/.venv/bin/python main.py backup
+ExecStartPost=%h/claudecode/projects/il-job-scraper/.venv/bin/python main.py backup
 ```
 
 ---
