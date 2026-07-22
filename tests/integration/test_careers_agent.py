@@ -271,6 +271,57 @@ def test_anchor_title_full_text_fallback_when_no_child_qualifies() -> None:
     assert _anchor_title(anchor) == "CEO"
 
 
+# ── ILS-031: .pos_name branch (Comeet WP-plugin pages, e.g. Aqua Security) ──
+# Real anchor structure captured via a live Playwright fetch of
+# aquasec.com/about/careers during ILS-031's investigation — location comes
+# before title in DOM order on these pages, defeating the generic
+# "first non-nav child" heuristic (it would return "Hyderabad, India").
+
+_AQUA_STYLE_ANCHOR = (
+    '<a href="//www.aquasec.com/about-us/careers/co/hyderabad-india/23.669/'
+    'principal-product-manager/all" class="careers_pos_item">'
+    '<span class="pos_location">Hyderabad, India</span>'
+    '<span class="pos_department">Engineering</span>'
+    '<span class="pos_name">Principal Product Manager</span>'
+    '<div class="pos_details">About Aqua Security...</div>'
+    '<span class="button arrowlinkbutton">More info</span>'
+    "</a>"
+)
+
+
+def test_anchor_title_uses_pos_name_when_present() -> None:
+    """Comeet WP-plugin pages put location first in DOM order — .pos_name must be
+    checked before the generic first-child fallback, or the title comes back as
+    the location ("Hyderabad, India") instead of the real title."""
+    soup = BeautifulSoup(_AQUA_STYLE_ANCHOR, "lxml")
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Principal Product Manager"
+
+
+def test_anchor_title_heading_still_wins_over_pos_name() -> None:
+    """If a page has both a heading and a .pos_name span, the heading (a more
+    reliable signal per the decision tree) must still take priority."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/6"><h3>Real Heading Title</h3>'
+        '<span class="pos_location">Tel Aviv</span>'
+        '<span class="pos_name">Wrong If Picked</span></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Real Heading Title"
+
+
+def test_anchor_title_generic_heuristic_unaffected_without_pos_name() -> None:
+    """Companies with no .pos_name class (the overwhelming majority) must be
+    completely unaffected by this branch — regression guard for ILS-031."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/7"><span>Platform Engineer</span><span>R&D</span></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Platform Engineer"
+
+
 # ── dry-run guard ─────────────────────────────────────────────────────────
 
 @pytest.mark.asyncio

@@ -835,7 +835,7 @@ above is resolved.
 
 ### ILS-031 — Fix `_anchor_title()` for job cards where location precedes title (Aqua Security)
 
-**Status:** TODO (needs its own plan-gate confirmation before implementation starts)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** ILS-024 confirmed (not just suspected) that Aqua Security's careers page
@@ -846,29 +846,51 @@ full location+department+title+blurb concatenation; post-ILS-020/ILS-023, locati
 assumes title precedes location/department in DOM order; Aqua Security's page puts location
 first, so the heuristic picks the wrong child.
 
-**Before implementing anything:** confirm the DOM-structure inference ILS-024 made from
-`WebFetch`'s markdown-flattened text (which can't fully confirm real element boundaries) by
-fetching a live Aqua Security job listing with real HTML access — Playwright, matching what the
-production scraper actually uses, not just `httpx`— and inspecting the raw anchor structure
-directly.
+**Investigation (2026-07-22):** confirmed the DOM structure via a live Playwright fetch of
+`aquasec.com/about/careers` (matching the production scraper's own path, not just `httpx`) —
+real anchor structure is `<a class="careers_pos_item">` containing
+`<span class="pos_location">`, `<span class="pos_department">`, `<span class="pos_name">` (the
+real title), in that order, with no heading tags at all. This fully confirmed ILS-024's
+WebFetch-based inference.
 
-**Scope questions to resolve during planning, not here:**
-- Is a Comeet-specific detection worth adding? Aqua Security's page's own meta tags
-  (`meta-application-name: Comeet Jobs`) confirm this is a Comeet-embedded widget — worth checking
-  whether Comeet job cards have a consistent, identifiable CSS class/pattern across the DOM that
-  could be targeted directly, instead of tweaking the generic heuristic (which risks the same
-  false-positive/false-negative tradeoffs ILS-020's own header comment already documents for
-  other companies).
-- Alternative: could the heuristic detect and skip a leading child that looks like a location
-  (e.g. matches a "City, Country" / "City, ST, Country" shape) rather than assuming strict
-  first-vs-not-first ordering? Weigh against the existing `_is_nav_text()` two-list design
-  philosophy (explicit patterns, not fuzzy heuristics) before choosing an approach.
-- Whether any other companies in `config/companies.yaml` use the same Comeet-embed pattern and
-  would benefit from the same fix, or whether this is a one-company special case — worth a quick
-  check, not a deep investigation, before deciding fix generality.
+**Scope questions, resolved:**
+- **Comeet-specific detection?** Confirmed Aqua's page is a Comeet-embedded widget
+  (`meta-application-name: Comeet Jobs`, `comeet-wp-plugin` assets) — but checking the other 37
+  non-`linkedin_only` companies in `config/companies.yaml` (out of 42 total; 5 marked
+  `linkedin_only`) found only one other Comeet user, eToro, which embeds via a completely
+  different mechanism (client-side `COMEET.init({...})` JS widget, no `.pos_name` equivalent).
+  Comeet as a product has multiple unrelated embed shapes — **this is not a generalizable
+  "Comeet fix,"** it's specific to pages using this exact WordPress plugin, confirmed to be
+  Aqua Security only in the current roster.
+- **Location-shape regex alternative?** Rejected — weighed against `_is_nav_text()`'s documented
+  history (fuzzy substring/prefix matching already broke real titles like "Terraform Apply
+  Automation Engineer"); a location-shape regex is the same class of fuzzy heuristic with the
+  same regression risk, and strictly worse than the deterministic class-based selector available
+  here.
+- **Other companies with the same pattern?** Only Aqua Security, per the roster check above —
+  a genuine one-company special case, not worth generalizing.
 
-**Hard constraint:** no implementation until the DOM-structure check above is done and the
-scope questions are resolved via an explicit plan-gate with igalhub.
+**Fix implemented:** a narrow, deterministic `.pos_name` branch added to `_anchor_title()`
+(`agents/careers_agent.py`), checked after the existing heading branch (headings remain the most
+reliable signal where present) and before the generic "first non-nav child" fallback (since
+`.pos_name` is more specific and reliable than the generic heuristic when present, but must not
+override an actual heading). Activates purely on DOM structure (a class check), not a
+company-name string match — no threading of `company_name` into the function, and zero blast
+radius on the 37 other companies, which have no `.pos_name` class and fall through to the
+unchanged generic path exactly as before.
+
+**Test coverage:** 3 new tests in `tests/integration/test_careers_agent.py` — a real-data fixture
+using the actual captured Aqua Security anchor HTML (confirms `"Principal Product Manager"` is
+extracted, not `"Hyderabad, India"`), a heading-still-wins-over-`.pos_name` edge case, and an
+explicit regression guard confirming companies without `.pos_name` are unaffected. Mutation-tested
+per this project's safety-critical convention: temporarily broke the `.pos_name` selector,
+confirmed the real-data test failed with a clear message (`'Hyderabad, India' ==
+'Principal Product Manager'`), restored, confirmed green again. Full suite: 325→328, all passing,
+no regressions in any pre-existing test.
+
+**QA-gate:** required and run (this touches title-extraction logic writing to the DB, per
+`CLAUDE.md`'s scoped QA-pass requirement) — see the QA-gate findings recorded separately before
+this ticket's ship-gate.
 
 ---
 
@@ -1027,7 +1049,7 @@ ILS-025/ILS-030.
 | ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
 | ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | TODO |
-| ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | TODO |
+| ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | DONE |
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |

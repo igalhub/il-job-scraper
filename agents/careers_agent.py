@@ -57,9 +57,18 @@ def _anchor_title(anchor) -> str:
     as the title. Taking get_text() on the anchor concatenates all of them. Explicit
     decision tree (not threshold-tweaking):
     1. Heading child (h1-h5) with text > 3 chars — most reliable signal of a title.
-    2. First non-nav child element with text > 3 chars — usually the title on pages
+    2. `.pos_name` child (Comeet WP-plugin pages, e.g. Aqua Security) — a deterministic,
+       class-based signal. Checked before the generic fallback because on these pages
+       the title is NOT the first non-nav child (location/department come first in DOM
+       order) — the generic heuristic in step 3 picks the wrong element here. Confirmed
+       via a live Playwright fetch during ILS-031's investigation (not inferred from
+       rendered text) that `.pos_location`/`.pos_department`/`.pos_name` appear in that
+       order as siblings, with no heading tags at all. This is intentionally narrow —
+       ILS-031 found eToro uses a different, unrelated Comeet embed mechanism with no
+       `.pos_name` equivalent, so this is not a generic "Comeet fix."
+    3. First non-nav child element with text > 3 chars — usually the title on pages
        where it's listed before department/location.
-    3. Last resort: full anchor text — still filtered by _MAX_TITLE_LEN downstream.
+    4. Last resort: full anchor text — still filtered by _MAX_TITLE_LEN downstream.
 
     The > 3 threshold (not > 2) matters: > 2 let location spans like "Tel Aviv"
     through as titles. 3-char real titles (CEO, SRE, CTO) are rare and low-value
@@ -72,6 +81,11 @@ def _anchor_title(anchor) -> str:
             text = el.get_text(strip=True)
             if len(text) > 3:
                 return text
+    pos_name_el = anchor.select_one(".pos_name")
+    if pos_name_el:
+        text = pos_name_el.get_text(strip=True)
+        if len(text) > 3:
+            return text
     for child in anchor.children:
         text = child.get_text(strip=True) if hasattr(child, "get_text") else str(child).strip()
         if len(text) > 3 and not _is_nav_text(text):
