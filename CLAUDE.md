@@ -186,6 +186,10 @@ Auto-approved: `git *`, `uv *`, `pytest *`, `playwright install*`, `python main.
 `python main.py diff`, `python main.py backup`, `python main.py cleanup*`, `npx *`
 
 Pause for confirmation: `python main.py run` (bare — hits Apify + Claude API, costs money),
-`python main.py run --dashboard`, `sudo systemctl *`
+`python main.py run --dashboard`, `systemctl start*`/`restart*` and `systemctl --user
+start*`/`restart*` (this project's real service is a user-level unit, started via
+`systemctl --user start il-job-scraper.service` — no `sudo` involved; an incident on
+2026-07-22 confirmed the old `sudo systemctl *`-only wording left this non-sudo form
+unguarded and let a stray command trigger a real production run)
 
 Hard-denied: `rm -rf *`, `pip install*`, `npm install -g*`, `curl * | *`
