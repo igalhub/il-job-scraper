@@ -1118,45 +1118,99 @@ identified in the future, adding its `lever_slug` to `companies.yaml` is all tha
 
 ---
 
-### ILS-036 — Missing regression tests: `_safe_slug()` path traversal, SQL parameterization
+### ILS-036 — Missing regression tests: security-property test-coverage gaps (expanded scope)
 
 **Status:** TODO
 **Priority:** P2
 
-**Background:** Surfaced during a full-codebase security review (2026-07-23). The review found
-no HIGH/MEDIUM-confidence vulnerabilities, but two of its conclusions rest on static code reading
-rather than test coverage designed to catch a future regression:
+**Background:** Surfaced during a full-codebase security review (2026-07-23) and a follow-up
+Cowork analysis of the same codebase. Neither pass found a live HIGH/MEDIUM-confidence
+vulnerability, but several correctness properties the review leaned on rest on static code
+reading, not on tests that would catch a future regression. Five items, in scope order:
 
 1. **`_safe_slug()` path traversal (`agents/analyser_agent.py:95`)** — strips all non-alphanumeric
    characters to `_` before the result is used in `analyses/job_{id}_{company}_{role}.docx`,
    which is why a scraped company/title containing `../` can't escape the `analyses/` directory.
-   Zero test coverage exists for this function (`grep -rn "_safe_slug" tests/` returns nothing) —
-   nothing currently confirms this behavior or would catch a regression if the sanitization logic
-   changes.
+   Zero test coverage exists for this function (`grep -rn "_safe_slug" tests/` returns nothing).
 2. **SQL injection safety in `storage/db.py`/`storage/exporter.py`** — every query currently uses
    `?` parameterized placeholders, including the one f-string-built query
    (`storage/exporter.py:101`, which only interpolates a hardcoded `WHERE`-clause skeleton, never
-   a value). This safety is incidental to "every query happens to use placeholders today," not
+   a value). Safety is incidental to "every query happens to use placeholders today," not
    enforced by any test that would fail if a future change reintroduced string-interpolated
    values.
+3. **Telegram HTML-escaping regression guard (`notifications/telegram.py`)** — verified directly
+   that every place scraped/external content is interpolated into an HTML-`parse_mode` message
+   (job titles, company names, URLs, degraded-company names, file paths) is already wrapped in
+   `html.escape()` — correct today, but nothing enforces it stays that way as the three
+   message-building functions (`send_instant_alert`, `send_digest`, `send_tailor_complete`)
+   evolve. Some escaping tests already exist (ILS-022, ILS-030) but don't cover a `<script>`
+   payload or an unclosed `<b>` tag specifically, and don't cover all three functions uniformly.
+4. **Generalize the ILS-033 placeholder-truthiness pattern beyond Firecrawl** — audited every
+   `is_available()`-equivalent check (`bool(os.getenv(...))` with no value inspection) in the
+   codebase. **Findings — the pattern is broader than just Firecrawl:**
+   - `mcp/firecrawl.py::is_available()` — the original, already-known instance (optional key).
+   - `startup_check.py::_check_env_vars()` (line 189, `if value:`) — same truthiness-only shape,
+     applied to all 4 **required** env vars (`APIFY_TOKEN`, `ANTHROPIC_API_KEY`,
+     `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`). An unedited `.env.example` placeholder
+     (`your_token_here`, etc.) would be reported as "present" — startup checks would pass while
+     the value is actually unconfigured. Different consequence than Firecrawl's silent
+     pre-network crash (these would fail loudly against the real Telegram/Apify APIs with a 401),
+     but the same root shape of bug.
+   - `agents/enrichment_agent.py:266` (`if not api_key:`) — same truthiness check for
+     `ANTHROPIC_API_KEY`; a left-in placeholder would reach `anthropic.AsyncAnthropic()` and fail
+     loudly at the first real API call, not silently.
+   - **Proposed (not yet implemented, pending sign-off):** a small shared helper,
+     e.g. `is_placeholder_value(value: str | None) -> bool` in a shared module, checking against
+     the known `.env.example` placeholder strings (`your_token_here`, `your_key_here`,
+     `your_bot_token_here`, `your_chat_id_here`, plus the pre-ILS-033 Firecrawl placeholder
+     shape), used to harden `is_available()` and optionally `_check_env_vars()`. **This is a real
+     production-code change, not pure test-addition** — flagged to igalhub before implementation per
+     `CLAUDE.md`'s scoped QA-pass default (when in doubt, require the `/qa-gate` phase). Until
+     that decision is made, this item ships as a hardening test against the one instance that
+     already has a fix (`mcp/firecrawl.py::is_available()`) only — the broader helper is design
+     work for a follow-up decision, not silently implemented here.
+5. **Secret-leakage-in-logs test (`logging_config.py::log_scrape_error()`)** — lower confidence
+   than the others, no confirmed live bug, cheap insurance. `log_scrape_error()` logs `str(exc)`
+   for every scrape failure. Add a test simulating a failed request carrying a real-looking
+   `Authorization: Bearer <fake-key>` header and assert that value never appears in the captured
+   `errors.log` output — protects against a future change that logs a full request/response
+   object instead of just the exception message.
 
 **Acceptance criteria:**
 - [ ] New tests for `_safe_slug()` covering: path-traversal sequences (`../`, `..\\`, absolute
       paths), null bytes, and other non-alphanumeric input — confirm output never contains `/`,
       `\`, or `..`
-- [ ] New regression test(s) in `tests/unit/test_db.py` (or equivalent) that pass a value
-      containing a SQL metacharacter (e.g. `'; DROP TABLE jobs; --`) through a DB-layer function
-      taking user/scraped-derived input (e.g. `update_job_status`, `get_filtered_jobs`) and assert
-      it is stored/queried literally, not executed as SQL
+- [ ] New regression test(s) in `tests/unit/test_db.py` that pass a value containing a SQL
+      metacharacter (e.g. `'; DROP TABLE jobs; --`) through DB-layer functions taking
+      user/scraped-derived input (`upsert_job`, `get_company_id`, `update_job_status`,
+      `get_existing_relevance_scores`) and assert it is stored/queried literally, never executed
+      as SQL (table still exists and is queryable afterward)
+- [ ] New tests in `tests/unit/test_telegram.py` for `send_instant_alert`, `send_digest`, and
+      `send_tailor_complete`, each constructed with a `<script>alert(1)</script>` payload and an
+      unclosed `<b>` tag in a scraped/external field, using the existing `respx`-mock-and-capture
+      pattern (see ILS-030's `test_digest_flags_degraded_companies`) to assert the real captured
+      outgoing text has the dangerous characters escaped
+- [ ] Audit of `is_available()`-equivalent functions completed and documented above (done, see
+      Background item 4) — shared-helper implementation explicitly gated on igalhub's sign-off, not
+      bundled into this ticket's default scope; a hardening test added for the existing
+      `mcp/firecrawl.py::is_available()` regardless of that decision
+- [ ] New test in `tests/unit/test_logging_config.py` confirming a fake `Authorization: Bearer`
+      value never appears in `log_scrape_error()`'s captured log output
 - [ ] Existing test count (see `docs/SPEC.md`'s header) updated after QA signs off
-- [ ] Self-verification tier (pure test-addition, no production code change) — no `/qa-gate`
-      role-switch required per `CLAUDE.md`'s scoped QA-pass rules, but still mutation-tested per
-      the same rigor bar: confirm each new test actually fails if the underlying protection
-      (`_safe_slug()`'s regex, or a query's parameterization) is temporarily broken
+- [ ] Self-verification tier for items 1, 2, 3, 5 (pure test-addition, no production code change)
+      — no `/qa-gate` role-switch required per `CLAUDE.md`'s scoped QA-pass rules, but still
+      mutation-tested per the same rigor bar: confirm each new test actually fails if the
+      underlying protection (`_safe_slug()`'s regex, a query's parameterization, `html.escape()`
+      calls, or `log_scrape_error()`'s exception-only logging) is temporarily broken, then
+      restore and confirm green again
+- [ ] Item 4's shared-helper design (if approved) implemented under its own verification tier per
+      `CLAUDE.md`'s default (real production code change touching startup validation → defaults
+      to requiring `/qa-gate` unless there's a clear reason it doesn't)
 
-**Not in scope:** no production code changes anticipated — the review found the underlying code
-already correct; this ticket is purely about closing the test-coverage gap so that correctness is
-enforced going forward, not just true today by inspection.
+**Not in scope:** no production code changes anticipated for items 1, 2, 3, 5 — the review found
+the underlying code already correct in each case; this ticket is purely about closing the
+test-coverage gap so that correctness is enforced going forward, not just true today by
+inspection. Item 4's helper is explicitly out of this ticket's default scope pending sign-off.
 
 ---
 
