@@ -894,6 +894,33 @@ this ticket's ship-gate.
 
 ---
 
+### ILS-035 — Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field)
+
+**Status:** TODO
+**Priority:** P3
+
+**Background:** Surfaced as a non-blocking finding during ILS-031's QA-gate.
+`agents/careers_agent.py`'s `_extract_jobs_from_html()` (around line 144) builds `location_el`
+from a fixed selector list — `"span.location, div.location, .job-location, span.city"` — which
+doesn't include `.pos_location`, the class Aqua Security's Comeet WP-plugin pages actually use
+(confirmed during ILS-031's live Playwright investigation: real anchor structure is
+`.pos_location` / `.pos_department` / `.pos_name` siblings). Same root-cause class as ILS-031 (a
+generic selector/heuristic not matching this specific plugin's markup) but a different code path
+— `_extract_jobs_from_html()`'s location selector, not `_anchor_title()` — and out of ILS-031's
+charter, which was title-extraction only.
+
+**Not investigated yet:** whether adding `.pos_location` to the existing selector list is
+sufficient (simplest fix, consistent with how the list already handles multiple site
+conventions), or whether it needs the same "deterministic, narrow, no generalization" treatment
+ILS-031 used for title, given the same one-company-confirmed-so-far pattern. Also worth a quick
+check whether any other companies in the roster have the same empty-`location_raw` gap for
+unrelated reasons, while someone's already looking at this code path.
+
+**Not in scope for this ticket:** no fix implemented here — investigation/scoping only, same
+pattern as this project's other newly-opened tickets.
+
+---
+
 ### ILS-032 — backup.path placeholder never configured; scheduled service reports failed despite pipeline success
 
 **Status:** DONE
@@ -1053,3 +1080,4 @@ ILS-025/ILS-030.
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |
+| ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | TODO |
