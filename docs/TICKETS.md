@@ -1,7 +1,8 @@
 # TICKETS — IL Job Scraper
 
 This file tracks completed work and planned improvements.
-All 318 tests must pass before any ticket is marked DONE.
+All tests must pass before any ticket is marked DONE (see `docs/SPEC.md`'s header for the
+current count).
 
 Change process: `git checkout -b feature/<name>` → implement + tests →
 `pytest tests/ -v --tb=short` → merge to main → update CLAUDE.md if needed.
@@ -601,11 +602,15 @@ already using this pattern (docker-sentinel, expiry-watcher, kube-sentinel — k
 completed 12 tickets this way), plus `claude-config`'s `/dev` and `/qa-gate` command
 definitions — not invented from scratch.
 
-**Two stale test-count references fixed in the same pass** (found while implementing this
-ticket, same failure mode already seen elsewhere in this project's docs): CLAUDE.md's Change
-Process step 3 said "280 tests" (actual: 325); `docs/SPEC.md`'s Section 12 header said "297
-tests... as of v6.29" (actual: 325, three versions behind — v6.30 through v6.35 had each updated
-their own changelog entry's count but never the header).
+**Stale test-count references fixed in the same pass** (found while implementing this ticket,
+same failure mode already seen elsewhere in this project's docs): `CLAUDE.md`'s Change Process
+step 3 hardcoded "280 tests" (actual: 325) — fixed at the root by removing the hardcoded number
+entirely and pointing at `docs/SPEC.md`'s header instead, so there's only one place left to keep
+in sync. `docs/SPEC.md`'s own Section 12 header was last accurate at "297 tests... as of v6.29"
+and had drifted as later versions (v6.31 through v6.34) each raised the real count to 325 without
+the header being updated — corrected to the current figure. `docs/TICKETS.md`'s own file header
+("All 318 tests must pass...") was also stale and is fixed the same way, pointing at SPEC.md's
+header rather than carrying its own number.
 
 **Test delta:** none (docs-only ticket; no code or test changes).
 
