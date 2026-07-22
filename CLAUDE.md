@@ -1,7 +1,8 @@
 # IL Job Scraper — Claude Code Context
 
 Fully built and deployed. Three-times-weekly pipeline (Sun/Tue/Thu 08:00) scraping LinkedIn,
-company careers pages, AllJobs, Drushim, Greenhouse, and Lever for Israeli Hi-Tech jobs.
+company careers pages, Greenhouse, and Lever for Israeli Hi-Tech jobs. (AllJobs and Drushim
+scrapers are implemented but deliberately disabled — see `docs/SPEC.md` §5.4.)
 
 ## Repo
 
