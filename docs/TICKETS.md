@@ -1221,7 +1221,7 @@ inspection. Item 4's helper is entirely out of this ticket's scope — see ILS-0
 
 ### ILS-037 — Missing regression tests for four documented Critical Implementation Rules
 
-**Status:** TODO (implemented and mutation-tested on branch `test/ils-037-reliability-regression-tests`, awaiting merge to `main`)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** the test suite is generally thorough (dedup/source-priority, seniority filtering,
@@ -1270,8 +1270,8 @@ surfaced no actual bug in any of the four; each test failed only when the underl
 was deliberately broken, and passed cleanly once restored. All four Critical Implementation Rules
 in `CLAUDE.md` are now enforced by a real regression test, not just documented.
 
-**Implementation status (2026-07-23, branch `test/ils-037-reliability-regression-tests`):** fully
-implemented, mutation-tested, pushed to the branch only — not merged to `main`.
+**Implementation status (2026-07-23):** fully implemented, mutation-tested, merged to `main` via
+`--no-ff` from `test/ils-037-reliability-regression-tests`.
 
 **Not in scope:** no production code changes made — all four behaviors were confirmed correct by
 direct code inspection and mutation-testing; this ticket enforces that correctness going forward,
@@ -1356,5 +1356,5 @@ own scoped QA-pass default.
 | ILS-034 | Lever source has zero companies configured: populate or retire? | DONE |
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
 | ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
-| ILS-037 | Missing regression tests for four documented Critical Implementation Rules | TODO (implemented on branch, awaiting merge) |
+| ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
