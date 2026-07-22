@@ -72,6 +72,15 @@ NOT clause at all — LinkedIn's job search silently ignores unquoted NOT terms.
 term restores real exclusion. See `config/linkedin_urls.yaml`'s header comment for the full
 verification detail.
 
+**`config/companies.yaml`, not the DB, is the sole source of truth for scraper eligibility** —
+confirmed by tracing `orchestrator.run()` → `get_active_companies()` → `load_companies()`
+(`config/loader.py:27-28`), which reads YAML only. The DB's `scraper`/`consecutive_failures`
+columns are recorded by `increment_company_failures()`/`reset_company_failures()` but are NOT
+currently read back by `get_active_companies()`, `careers_agent.py`'s eligibility filter, or
+`python main.py list-companies` — do not assume writing to them (including via `set-scraper`,
+which only updates the DB) changes what actually gets scraped. See ILS-030 (docs/TICKETS.md)
+for the open, undecided design question of whether to wire this up or retire it.
+
 ## Key File Locations
 
 | What | Where |
