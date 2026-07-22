@@ -65,6 +65,13 @@ Apply on dedup conflict.
 **linkedin_only companies** — careers agent must skip them; check `scraper` field in
 `config/companies.yaml` before dispatching.
 
+**LinkedIn NOT-keyword exclusions must be quoted** (`NOT "Senior"`, not `NOT Senior`) or they
+are silently no-ops. Live-verified (ILS-021, 2026-07-22): a bare `NOT Senior` query returned
+the identical result count and the identical "Senior"-titled posting as the same query with no
+NOT clause at all — LinkedIn's job search silently ignores unquoted NOT terms. Quoting each
+term restores real exclusion. See `config/linkedin_urls.yaml`'s header comment for the full
+verification detail.
+
 ## Key File Locations
 
 | What | Where |

@@ -27,11 +27,29 @@
 #    UNVERIFIED: it is not publicly documented whether LinkedIn's NOT operator
 #    matches against title only or full description text. If it matches full text,
 #    a posting that merely *mentions* "senior" in passing (e.g. "reports to the
-#    Senior Engineering Manager") could be wrongly excluded. Kept to the 3 most
-#    unambiguous exclusion terms (Senior, Principal, Staff) rather than a longer
-#    list, to limit blast radius from a false-positive text match. VERIFY by
-#    running `python main.py verify-linkedin` and eyeballing a few of these URLs in
-#    an incognito browser before relying on result counts/quality.
+#    Senior Engineering Manager") could be wrongly excluded. Kept to 4 unambiguous
+#    exclusion terms (Senior, Principal, Staff, Sr.) rather than a longer list, to
+#    limit blast radius from a false-positive text match.
+#
+#    LOAD-BEARING GOTCHA (ILS-021, 2026-07-22, live-verified): bare/unquoted NOT
+#    terms (`NOT Senior`) are SILENTLY IGNORED by LinkedIn's job search — confirmed
+#    by a control-query comparison returning the identical result count (42=42)
+#    with and without the NOT clause, and the same "Senior DevOps Engineer" posting
+#    present in both. Quoting each term (`NOT "Senior"`) is required to actually
+#    exclude anything — confirmed this drops results 42→27 and removes the "Senior"
+#    posting. Chaining multiple quoted terms was also verified to work consistently
+#    (`NOT "Senior" NOT "Principal" NOT "Staff" NOT "Sr."` → 27 results, same as the
+#    single-term test, all inspected result titles clean). This is exactly the kind
+#    of silent-no-op gotcha this project has been burned by before (Apify `urls` vs
+#    `searchUrls`, the geoid bug) — see also CLAUDE.md's Critical Implementation
+#    Rules. Every URL below now uses quoted NOT terms; do not remove the quotes.
+#
+#    KNOWN GAP: quoted `NOT "Sr."` specifically could not be empirically verified —
+#    no live "Sr"/"Sr."-titled posting existed in the current week's result set to
+#    test exclusion against (the original "Sr. DevOps Engineer" (Zadara) example
+#    that surfaced this gap had already rotated out of the 7-day search window by
+#    the time this was checked). Quoting is assumed to behave the same way for this
+#    term as it verifiably does for "Senior", but this specific case is unconfirmed.
 #
 # To verify: open each URL in an incognito browser and confirm results are Israel-scoped.
 # Run: python main.py verify-linkedin
@@ -40,15 +58,15 @@ urls:
   # seniority: [junior, mid] in roles.yaml — NOT-exclude Senior/Principal/Staff,
   # f_E limited to Entry/Associate/Mid-Senior (2,3,4).
   devops_engineer:
-    url: "https://www.linkedin.com/jobs/search/?keywords=%22DevOps%20Engineer%22%20NOT%20Senior%20NOT%20Principal%20NOT%20Staff&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
+    url: "https://www.linkedin.com/jobs/search/?keywords=%22DevOps%20Engineer%22%20NOT%20%22Senior%22%20NOT%20%22Principal%22%20NOT%20%22Staff%22%20NOT%20%22Sr.%22&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "DevOps Engineer"
 
   junior_platform_engineer:
-    url: "https://www.linkedin.com/jobs/search/?keywords=%22Platform%20Engineer%22%20NOT%20Senior%20NOT%20Principal%20NOT%20Staff&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
+    url: "https://www.linkedin.com/jobs/search/?keywords=%22Platform%20Engineer%22%20NOT%20%22Senior%22%20NOT%20%22Principal%22%20NOT%20%22Staff%22%20NOT%20%22Sr.%22&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Platform Engineer"
 
   sre:
-    url: "https://www.linkedin.com/jobs/search/?keywords=%22Site%20Reliability%20Engineer%22%20NOT%20Senior%20NOT%20Principal%20NOT%20Staff&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
+    url: "https://www.linkedin.com/jobs/search/?keywords=%22Site%20Reliability%20Engineer%22%20NOT%20%22Senior%22%20NOT%20%22Principal%22%20NOT%20%22Staff%22%20NOT%20%22Sr.%22&location=Israel&f_TPR=r604800&f_E=2%2C3%2C4"
     label: "Site Reliability Engineer"
 
   # seniority: [any] in roles.yaml — no NOT keywords (any level is a valid match).
