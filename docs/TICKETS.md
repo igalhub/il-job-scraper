@@ -854,6 +854,16 @@ as ILS-035. The unit tests are the primary proof here.
 **Not in scope for this ticket:** no code changes to `get_active_companies()`, `careers_agent.py`,
 or any eligibility path — the whole point of this resolution.
 
+**Post-merge CI fix (2026-07-22, same day):** the initial merge to `main` broke CI — 14 tests in
+`tests/integration/test_orchestrator.py` failed with `sqlite3.OperationalError: no such table:
+companies`. Root cause: `orchestrator.run()`'s new call to `get_degraded_companies()` was made
+with no arguments, so it always queried the default `storage.db.DB_PATH` instead of the `db_path`
+parameter actually passed to `run()` (tests use isolated temp DBs). This passed locally because
+the local machine's default DB already had a real, seeded `companies` table from prior manual
+runs, masking the bug — a fresh CI checkout has no such file at the default path at all. Fixed by
+threading the parameter through: `get_degraded_companies(db_path=db_path)`. All 16
+`test_orchestrator.py` tests and the full 332-test suite pass after the fix.
+
 ---
 
 ### ILS-031 — Fix `_anchor_title()` for job cards where location precedes title (Aqua Security)
