@@ -1,6 +1,7 @@
-# IL Job Scraper — Living Spec v6.44
+# IL Job Scraper — Living Spec v6.45
 > **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
 > Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
+> v6.45 changes (2026-07-23, docs/ils-034-lever-retire, ILS-034): **Closed ILS-034 — the "Confirmed Lever companies" table (§5.4) was actively wrong, corrected to state the real, disproven outcome.** Live-verified all 8 candidates via `verify_slug()` (plus hyphenated variants matching the `linkedin_slug` convention, in case the original guesses were just formatted wrong), after first confirming the check mechanism itself against a known-real Lever account (`netflix` → HTTP 200, valid empty postings array) to rule out a sandbox/connectivity artifact. Every one of the 8 candidates — including AppsFlyer, which the table marked "✓ Confirmed" — returned a genuine `{"ok":false,"error":"Document not found"}` from Lever's own API. The "Confirmed" label was never actually backed by a live check. **Decision: retire, don't widen the search** — unlike ILS-031's Comeet investigation, there's no concrete positive signal here to justify checking the remaining ~34 companies against an already-demonstrated 0/8 hit rate on a P3 ticket. `get_lever_companies()`, `scrapers/lever.py`, `job_boards_agent.py::_run_lever()`, and the `verify-lever` CLI command are all untouched — harmless, fully-wired infrastructure with nothing currently configured to use it. Fixed a second stale reference in the same file (a `lever_slug: appsflyer   # confirmed` line in an illustrative `companies.yaml` example). Docs-only; no code changes; test count unchanged at 332.
 > v6.44 changes (2026-07-22, fix/ils-030-degraded-companies-db-path, ILS-030 CI fix): **Fixed a CI break introduced by v6.43's merge, caught the same day.** `orchestrator.run()`'s call to the new `get_degraded_companies()` was made with no arguments, so it always queried the default `storage.db.DB_PATH` instead of the `db_path` parameter `run()` actually received — invisible locally because the local machine's default DB already had a real, seeded `companies` table from prior manual runs, but a fresh CI checkout has no file at the default path at all, so all 14 `test_orchestrator.py` tests using isolated temp DBs failed with `sqlite3.OperationalError: no such table: companies`. **Fix:** `get_degraded_companies(db_path=db_path)` — one-line, threads the existing parameter through. No new tests needed; the existing `test_orchestrator.py` suite already exercises `db_path` isolation and now passes cleanly. Full suite 332/332 passing.
 > v6.43 changes (2026-07-23, feat/ils-030-degraded-company-digest-flag, ILS-030): **Resolved ILS-030's open design question — retire the automatic-wiring path, promote `consecutive_failures` from dashboard-only to digest-flagged.** `config/companies.yaml` remains the sole, human-edited source of truth for scraper eligibility; `get_active_companies()` is unchanged, no code change there. Two reasons for this direction: (1) `reset_company_failures()` already self-heals the counter on any successful scrape (3 call sites in `careers_agent.py`) — an auto-flipped-and-skipped company would have no path back to a reset, a second unscoped design problem wiring would have introduced; (2) ILS-028 showed the real failure mode was a working dashboard signal sitting unnoticed for ~12 runs, not a lack of automation — the fix is visibility, not action. **Implementation:** new `RunSummary.degraded_companies: list[str]` field (`storage/models.py`), populated in `orchestrator.run()` via a new `storage.db.get_degraded_companies()` helper (`SELECT name FROM companies WHERE consecutive_failures >= 3`). `notifications/telegram.py::send_digest()` adds a conditional `⚠️ N companies failing repeatedly: ...` section, present only when non-empty, matching the existing `expired_str`/`cost_str` pattern. Clarified `python main.py set-scraper`'s docstring/help text (no behavior change) — DB record-keeping only, does not affect real eligibility — closing a preexisting point of confusion. `CLAUDE.md`'s companies.yaml/DB description updated to state this as a settled decision, not an open question. 2 new tests in `tests/unit/test_telegram.py` (flag section present/absent). Self-verification tier (read-only reporting, no DB writes). Test count 330→332. Live verification: nothing currently at `consecutive_failures >= 3` in the real DB (highest is Armis at 2) — not forced, unit tests are the primary proof, same pattern as ILS-035.
 > v6.42 changes (2026-07-23, fix/ils-035-aqua-location-raw, ILS-035): **Fixed Aqua Security's empty `location_raw` — same root cause as ILS-031, different field, much smaller fix.** `_extract_jobs_from_html()`'s `location_el` selector (`agents/careers_agent.py`) is a flat OR-list of CSS selectors, not a decision tree like `_anchor_title()` — no ordering/priority question to design around, unlike ILS-031. **Fix:** appended `.pos_location` to the existing selector string (`"span.location, div.location, .job-location, span.city"` → `"...span.city, .pos_location"`) — purely additive, since `select_one()` already tries alternatives in order and takes the first match; cannot affect any company without a `.pos_location` element. 2 new tests in `tests/integration/test_careers_agent.py`: one reusing ILS-031's real captured Aqua anchor fixture (confirms `location_raw` now extracts `"Hyderabad, India"` via `_extract_jobs_from_html()`, a different function than ILS-031 touched), one confirming the existing `span.location` convention is unaffected. Mutation-tested: broke the `.pos_location` selector, confirmed the real-data test failed with a clear message (`'' == 'Hyderabad, India'`), restored, confirmed green again. Test count 328→330. Live end-to-end re-run against Aqua Security correctly no-op'd (`0 new jobs`) — `INSERT OR IGNORE` means the existing DB row from ILS-031's run isn't retroactively fixed by a fix to extraction logic; the fixture-based real-data test is the primary proof here, same weight ILS-031 gave it. QA-gate run (extraction logic writing `location_raw` to the DB, same reasoning as ILS-031).
@@ -869,23 +870,40 @@ Filter:   client-side by role keywords + Israel location string
 Fallback: skip + log
 ```
 
-**Confirmed Lever companies (add `lever_slug` to companies.yaml):**
+**Lever candidates — investigated and disproven (ILS-034, 2026-07-23).** The table below
+previously listed these 8 companies as "Confirmed"/"verify at build time," but that language was
+never actually backed by a live check — it was speculative guesswork from whenever this table was
+first written. All 8 were live-verified via `verify_slug()` (plus hyphenated variants matching the
+`linkedin_slug` convention used elsewhere in `companies.yaml`, in case the original slug guesses
+were just formatted wrong) and **every single one, including "confirmed" AppsFlyer, returned a
+genuine `{"ok":false,"error":"Document not found"}`** from Lever's own API — not a network error.
+The check mechanism itself was verified first against a known-real Lever account (`netflix` →
+HTTP 200, valid empty postings array) to rule out a sandbox/connectivity artifact.
 
-| Company | lever_slug | Confirmed |
+| Company | Slug(s) tried | Result |
 |---|---|---|
-| AppsFlyer | `appsflyer` | ✓ |
-| Fiverr | `fiverr` | verify at build time |
-| Cato Networks | `catonetworks` | verify at build time |
-| ironSource | `ironsource` | verify at build time |
-| AudioCodes | `audiocodes` | verify at build time |
-| Allot | `allot` | verify at build time |
-| Radware | `radware` | verify at build time |
-| Kaltura | `kaltura` | verify at build time |
+| AppsFlyer | `appsflyer`, `apps-flyer` | 404 — no Lever account |
+| Fiverr | `fiverr` | 404 — no Lever account |
+| Cato Networks | `catonetworks`, `cato-networks` | 404 — no Lever account |
+| ironSource | `ironsource`, `iron-source`, `is` | 404 — no Lever account |
+| AudioCodes | `audiocodes`, `audio-codes` | 404 — no Lever account |
+| Allot | `allot`, `allot-communications` | 404 — no Lever account |
+| Radware | `radware` | 404 — no Lever account |
+| Kaltura | `kaltura` | 404 — no Lever account |
 
-**Verify at build time:**
+**Decision: retired, not widened.** Unlike ILS-031's Comeet investigation (which had a concrete
+positive signal to chase — a real meta tag confirming an actual embed), there's no equivalent
+lead here to justify checking the remaining ~34 companies in the roster against a P3 ticket with
+an already-demonstrated 0/8 hit rate. `get_lever_companies()`, `scrapers/lever.py`,
+`job_boards_agent.py::_run_lever()`, and the `verify-lever` CLI command all remain exactly as
+they are — harmless, fully-wired infrastructure with nothing currently configured to use it. If a
+company that genuinely uses Lever is identified in the future, adding its `lever_slug` to
+`companies.yaml` is all that's needed; no code changes.
+
 ```bash
 python main.py verify-lever
-# Tests GET https://api.lever.co/v0/postings/{slug}?mode=json for each slug
+# Tests GET https://api.lever.co/v0/postings/{slug}?mode=json for each slug configured
+# in companies.yaml today — currently 0, since no company has passed real verification.
 ```
 
 **Shared Playwright helper (`scrapers/playwright_scraper.py`):**
@@ -1414,7 +1432,7 @@ companies:
     careers_url: https://www.appsflyer.com/careers
     linkedin_slug: appsflyer
     scraper: full
-    lever_slug: appsflyer   # confirmed
+    # lever_slug: no real Lever account found for this company — see ILS-034 (docs/TICKETS.md)
 ```
 
 ### `config/roles.yaml` (geolocation block)

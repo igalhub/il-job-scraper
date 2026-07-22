@@ -1071,7 +1071,7 @@ edge case, a 100%-of-the-time internal misconfiguration.
 
 ### ILS-034 — Lever source has zero companies configured: populate or retire?
 
-**Status:** TODO (design question, undecided — same pattern as ILS-030)
+**Status:** DONE
 **Priority:** P3
 
 **Background:** Confirmed via the 2026-07-22 functional health check and independent DB query
@@ -1082,13 +1082,41 @@ has never returned a single job. Root cause: no company in `config/companies.yam
 returns `[]`. Not broken — the code path is fully wired, parallel to Greenhouse — just entirely
 unused.
 
-**Design question (not decided here):** populate `lever_slug` for a real target company that
-actually uses Lever for its job board, or accept Lever as dead-but-harmless infrastructure and
-note that explicitly in `docs/SPEC.md` so future audits don't re-flag it as a bug. Both are
-legitimate — this ticket documents the fork for igalhub's explicit call, same pattern as
-ILS-025/ILS-030.
+**Investigation (2026-07-23):** `docs/SPEC.md` had an existing "Confirmed Lever companies" table
+(§5.4) listing 8 candidates, one marked "✓ Confirmed" (AppsFlyer) and the rest "verify at build
+time" — but that language was never actually backed by a live check. Verified the check mechanism
+itself first against a known-real Lever account (`netflix` → HTTP 200, valid empty postings
+array) to rule out a sandbox/connectivity artifact. Then live-verified all 8 candidates via
+`verify_slug()`, plus hyphenated variants matching the `linkedin_slug` naming convention already
+used elsewhere in `companies.yaml`, in case the original slug guesses were just formatted wrong:
 
-**Not in scope:** no code changes either direction until the design question above is resolved.
+| Company | Slug(s) tried | Result |
+|---|---|---|
+| AppsFlyer | `appsflyer`, `apps-flyer` | 404 |
+| Fiverr | `fiverr` | 404 |
+| Cato Networks | `catonetworks`, `cato-networks` | 404 |
+| ironSource | `ironsource`, `iron-source`, `is` | 404 |
+| AudioCodes | `audiocodes`, `audio-codes` | 404 |
+| Allot | `allot`, `allot-communications` | 404 |
+| Radware | `radware` | 404 |
+| Kaltura | `kaltura` | 404 |
+
+Every result was a genuine `{"ok":false,"error":"Document not found"}` from Lever's own API — not
+a network error. The "Confirmed" label on AppsFlyer was never actually true.
+
+**Decision: retire, don't widen the search.** Unlike ILS-031's Comeet investigation (which had a
+concrete positive signal to chase — a real meta tag confirming an actual embed), there's no
+equivalent lead here to justify checking the remaining ~34 companies in the roster against a P3
+ticket with an already-demonstrated 0/8 hit rate. `config/loader.py::get_lever_companies()`,
+`scrapers/lever.py`, `job_boards_agent.py::_run_lever()`, and the `verify-lever` CLI command all
+remain exactly as they are — harmless, fully-wired infrastructure with nothing currently
+configured to use it. `docs/SPEC.md`'s "Confirmed Lever companies" table and a stale
+`lever_slug: appsflyer   # confirmed` example elsewhere in the same file were both corrected to
+state the real, disproven outcome instead of the original false claim.
+
+**Not in scope:** no code changes — `get_lever_companies()`, `scrapers/lever.py`,
+`_run_lever()`, and `verify-lever` are untouched. If a company that genuinely uses Lever is
+identified in the future, adding its `lever_slug` to `companies.yaml` is all that's needed.
 
 ---
 
@@ -1128,5 +1156,5 @@ ILS-025/ILS-030.
 | ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | DONE |
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
-| ILS-034 | Lever source has zero companies configured: populate or retire? | TODO |
+| ILS-034 | Lever source has zero companies configured: populate or retire? | DONE |
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
