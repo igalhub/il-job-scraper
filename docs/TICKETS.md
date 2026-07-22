@@ -940,18 +940,24 @@ actual request header built is `f"Bearer {api_key}"` (`"Bearer "` = 7 chars), la
 em-dash at index 34 — an exact match to the crash's reported position. `httpx`'s header-encoding
 hardcodes ASCII (`_normalize_header_value()` in `httpx/_models.py`: `value.encode(encoding or
 "ascii")` — a literal, not locale-driven), which is what actually throws, while *constructing*
-the outgoing request — before any bytes ever reached Firecrawl's servers. Firecrawl has never
-been successfully called even once, including during the 2026-07-22 incident run; igalhub has never
-actually signed up for Firecrawl.
+the outgoing request — before any bytes ever reached Firecrawl's servers. Firecrawl had never
+been successfully called even once, including during the 2026-07-22 incident run; at the time
+this was diagnosed, igalhub had never actually signed up for Firecrawl.
 
-**Decision:** disable Firecrawl rather than configure a real key. `.env`'s `FIRECRAWL_API_KEY`
-set to genuinely empty — `is_available()` now correctly returns `False` and `scrape_url()`
-short-circuits at its existing `if not api_key: return ""` guard; no code change needed there,
-the guard was always correct once the value was actually empty instead of garbage-truthy.
-`.env.example`'s `FIRECRAWL_API_KEY` line fixed so this can't happen the same way again — the
-`# optional — leave blank...` comment moved to its own line above the key instead of an inline
-trailing comment, since the inline-comment format is exactly what made a verbatim copy-paste
-produce a truthy garbage value instead of an obviously-empty one.
+**Resolution:** igalhub signed up for Firecrawl's free tier (1,000 credits/month) and configured a
+real key in `.env`, restoring the originally-designed third-tier fallback (`docs/SPEC.md`'s
+strategy: Playwright → httpx+BS4 → Firecrawl → skip) instead of just disabling it. An initial
+"disable Firecrawl rather than configure a real key" decision (clearing `.env`'s
+`FIRECRAWL_API_KEY` and relying on the existing `is_available()`/`if not api_key: return ""`
+guard in `mcp/firecrawl.py`) was implemented and verified first, before this real-key decision
+superseded it — the guard itself needed no code change either way, since it was always correct
+once the value was genuinely empty (or genuinely a real key) instead of garbage-truthy.
+`.env.example`'s `FIRECRAWL_API_KEY` line fixed so the original placeholder-with-inline-comment
+bug can't happen the same way again — the `# optional — leave blank...` comment moved to its own
+line above the key instead of an inline trailing comment, since the inline-comment format is
+exactly what made a verbatim copy-paste produce a truthy garbage value instead of an obviously-
+empty one. This fix is unaffected by the disable-vs-configure decision — it's the right template
+either way.
 
 **On the `Environment=` lines from the wrong hypothesis:** kept in `systemd/il-job-scraper.service`
 as harmless, reasonable general hygiene for a service that logs arbitrary scraped web content —
