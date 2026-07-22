@@ -22,6 +22,8 @@ from storage.db import (
     write_run,
 )
 
+SQL_INJECTION_PAYLOAD = "'; DROP TABLE jobs; --"
+
 
 @pytest.fixture
 def tmp_db(tmp_path: Path) -> Path:
@@ -452,3 +454,145 @@ def test_get_last_successful_run_returns_most_recent_success(tmp_db: Path) -> No
     }, tmp_db)
     result = get_last_successful_run(tmp_db)
     assert result == "2026-06-03T08:00:00+00:00"
+
+
+# ── ILS-036: SQL injection / parameterization regression guards ────────────
+
+def test_upsert_job_title_with_sql_metacharacter_stored_literally(tmp_db: Path) -> None:
+    """A scraped title containing a SQL metacharacter must be stored as literal
+    text, not executed — the jobs table must survive intact."""
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    job = {
+        "company_id": company_id,
+        "title": SQL_INJECTION_PAYLOAD,
+        "normalized_title": None,
+        "role_category": "devops_engineer",
+        "seniority": "mid",
+        "location_raw": "Tel Aviv",
+        "city": "Tel Aviv",
+        "region": "central",
+        "country": "Israel",
+        "work_mode": "Hybrid",
+        "geo_confirmed": False,
+        "job_url": "https://acme.com/job/injected",
+        "source": "careers_page",
+        "posted_date": None,
+        "last_seen_run_id": 1,
+        "relevance_score": 0.5,
+        "rank_score": 0.5,
+        "raw_description": None,
+    }
+    assert upsert_job(job, tmp_db) is True
+
+    conn = get_connection(tmp_db)
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    row = conn.execute(
+        "SELECT title FROM jobs WHERE job_url = ?", ("https://acme.com/job/injected",)
+    ).fetchone()
+    conn.close()
+
+    assert "jobs" in tables  # table must survive — payload was not executed
+    assert row["title"] == SQL_INJECTION_PAYLOAD  # stored literally, unmodified
+
+
+def test_get_company_id_with_sql_metacharacter_returns_none_not_error(tmp_db: Path) -> None:
+    """A malicious company name is treated as a literal (non-matching) value, not SQL."""
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    result = get_company_id(SQL_INJECTION_PAYLOAD, tmp_db)
+    assert result is None
+
+    conn = get_connection(tmp_db)
+    count = conn.execute("SELECT COUNT(*) FROM companies").fetchone()[0]
+    conn.close()
+    assert count == 1  # Acme untouched, no rows dropped/altered
+
+
+def test_update_job_status_with_sql_metacharacter_stored_literally(tmp_db: Path) -> None:
+    """A status value containing a SQL metacharacter is stored literally, not executed."""
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    job = {
+        "company_id": company_id,
+        "title": "DevOps Engineer",
+        "normalized_title": None,
+        "role_category": "devops_engineer",
+        "seniority": "mid",
+        "location_raw": "Tel Aviv",
+        "city": "Tel Aviv",
+        "region": "central",
+        "country": "Israel",
+        "work_mode": "Hybrid",
+        "geo_confirmed": False,
+        "job_url": "https://acme.com/job/status-test",
+        "source": "careers_page",
+        "posted_date": None,
+        "last_seen_run_id": 1,
+        "relevance_score": 0.5,
+        "rank_score": 0.5,
+        "raw_description": None,
+    }
+    upsert_job(job, tmp_db)
+
+    conn = get_connection(tmp_db)
+    job_id = conn.execute(
+        "SELECT id FROM jobs WHERE job_url = ?", ("https://acme.com/job/status-test",)
+    ).fetchone()["id"]
+    conn.close()
+
+    update_job_status(job_id, SQL_INJECTION_PAYLOAD, tmp_db)
+
+    conn = get_connection(tmp_db)
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    row = conn.execute("SELECT status FROM jobs WHERE id = ?", (job_id,)).fetchone()
+    conn.close()
+
+    assert "jobs" in tables
+    assert row["status"] == SQL_INJECTION_PAYLOAD
+
+
+def test_get_existing_relevance_scores_with_sql_metacharacter_url(tmp_db: Path) -> None:
+    """A URL list built with dynamic `?` placeholders (get_existing_relevance_scores)
+    treats a malicious URL as a literal lookup value, not as SQL."""
+    seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
+    company_id = get_company_id("Acme", tmp_db)
+    job = {
+        "company_id": company_id,
+        "title": "DevOps Engineer",
+        "normalized_title": None,
+        "role_category": "devops_engineer",
+        "seniority": "mid",
+        "location_raw": "Tel Aviv",
+        "city": "Tel Aviv",
+        "region": "central",
+        "country": "Israel",
+        "work_mode": "Hybrid",
+        "geo_confirmed": False,
+        "job_url": "https://acme.com/job/normal",
+        "source": "careers_page",
+        "posted_date": None,
+        "last_seen_run_id": 1,
+        "relevance_score": 0.7,
+        "rank_score": 0.7,
+        "raw_description": None,
+    }
+    upsert_job(job, tmp_db)
+
+    malicious_url = SQL_INJECTION_PAYLOAD
+    result = get_existing_relevance_scores(["https://acme.com/job/normal", malicious_url], tmp_db)
+
+    conn = get_connection(tmp_db)
+    tables = {
+        row[0]
+        for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    conn.close()
+
+    assert "jobs" in tables
+    assert result == {"https://acme.com/job/normal": 0.7}  # malicious url simply doesn't match

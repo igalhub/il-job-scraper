@@ -425,3 +425,107 @@ async def test_tailor_complete_base_template_in_regen(monkeypatch: pytest.Monkey
     mock_send.assert_called_once()
     text = mock_send.call_args[0][0]
     assert "--base nvidia" in text
+
+
+# ── ILS-036: HTML-escaping regression guard (script tag / unclosed tag) ────
+
+SCRIPT_PAYLOAD = "<script>alert(1)</script>"
+UNCLOSED_TAG_PAYLOAD = "<b>Unclosed"
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_instant_alert_script_and_unclosed_tag_escaped(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A scraped job title/company containing a <script> payload or an unclosed
+    <b> tag must never reach Telegram unescaped — parse_mode=HTML would otherwise
+    let it execute as real markup in the client."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    job = make_job(
+        title=SCRIPT_PAYLOAD,
+        company_name=UNCLOSED_TAG_PAYLOAD,
+        relevance_score=0.9,
+    )
+    result = await send_instant_alert(job)
+
+    assert result is True
+    assert SCRIPT_PAYLOAD not in captured["text"]
+    assert "<script>" not in captured["text"]
+    assert "&lt;script&gt;" in captured["text"]
+    assert "<b>Unclosed" not in captured["text"]
+    assert "&lt;b&gt;Unclosed" in captured["text"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_digest_script_and_unclosed_tag_escaped_in_degraded_companies(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A degraded-company name containing a <script> payload or unclosed <b> tag
+    must be escaped in the digest's flag section."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    summary = make_summary(degraded_companies=[SCRIPT_PAYLOAD, UNCLOSED_TAG_PAYLOAD])
+    result = await send_digest(summary)
+
+    assert result is True
+    assert SCRIPT_PAYLOAD not in captured["text"]
+    assert "<script>" not in captured["text"]
+    assert "&lt;script&gt;" in captured["text"]
+    assert "<b>Unclosed" not in captured["text"]
+    assert "&lt;b&gt;Unclosed" in captured["text"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_tailor_complete_script_and_unclosed_tag_escaped(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A scraped job title/company containing a <script> payload or unclosed <b>
+    tag must be escaped in the CV Tailor completion message."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    result = await send_tailor_complete(
+        job_title=SCRIPT_PAYLOAD,
+        company=UNCLOSED_TAG_PAYLOAD,
+        output_path=Path("analyses/job_1_x_y.docx"),
+        template="devops",
+        job_score=0.8,
+        job_id=1,
+        url=None,
+        base_template=None,
+    )
+
+    assert result is True
+    assert SCRIPT_PAYLOAD not in captured["text"]
+    assert "<script>" not in captured["text"]
+    assert "&lt;script&gt;" in captured["text"]
+    assert "<b>Unclosed" not in captured["text"]
+    assert "&lt;b&gt;Unclosed" in captured["text"]

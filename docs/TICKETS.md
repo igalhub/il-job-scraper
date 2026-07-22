@@ -1177,40 +1177,48 @@ reading, not on tests that would catch a future regression. Five items, in scope
    object instead of just the exception message.
 
 **Acceptance criteria:**
-- [ ] New tests for `_safe_slug()` covering: path-traversal sequences (`../`, `..\\`, absolute
+- [x] New tests for `_safe_slug()` covering: path-traversal sequences (`../`, `..\\`, absolute
       paths), null bytes, and other non-alphanumeric input — confirm output never contains `/`,
-      `\`, or `..`
-- [ ] New regression test(s) in `tests/unit/test_db.py` that pass a value containing a SQL
+      `\`, or `..` (`tests/unit/test_analyser_agent.py`, 9 new tests)
+- [x] New regression test(s) in `tests/unit/test_db.py` that pass a value containing a SQL
       metacharacter (e.g. `'; DROP TABLE jobs; --`) through DB-layer functions taking
       user/scraped-derived input (`upsert_job`, `get_company_id`, `update_job_status`,
       `get_existing_relevance_scores`) and assert it is stored/queried literally, never executed
-      as SQL (table still exists and is queryable afterward)
-- [ ] New tests in `tests/unit/test_telegram.py` for `send_instant_alert`, `send_digest`, and
+      as SQL (table still exists and is queryable afterward) — 4 new tests
+- [x] New tests in `tests/unit/test_telegram.py` for `send_instant_alert`, `send_digest`, and
       `send_tailor_complete`, each constructed with a `<script>alert(1)</script>` payload and an
       unclosed `<b>` tag in a scraped/external field, using the existing `respx`-mock-and-capture
       pattern (see ILS-030's `test_digest_flags_degraded_companies`) to assert the real captured
-      outgoing text has the dangerous characters escaped
-- [ ] Audit of `is_available()`-equivalent functions completed and documented above (done, see
+      outgoing text has the dangerous characters escaped — 3 new tests
+- [x] Audit of `is_available()`-equivalent functions completed and documented above (see
       Background item 4) — shared-helper implementation explicitly gated on igalhub's sign-off, not
       bundled into this ticket's default scope; a hardening test added for the existing
-      `mcp/firecrawl.py::is_available()` regardless of that decision
-- [ ] New test in `tests/unit/test_logging_config.py` confirming a fake `Authorization: Bearer`
-      value never appears in `log_scrape_error()`'s captured log output
-- [ ] Existing test count (see `docs/SPEC.md`'s header) updated after QA signs off
-- [ ] Self-verification tier for items 1, 2, 3, 5 (pure test-addition, no production code change)
+      `mcp/firecrawl.py::is_available()` regardless of that decision (1 new test — pins the
+      known-gap behavior explicitly so a future fix is a visible, deliberate diff here)
+- [x] New test in `tests/unit/test_logging_config.py` confirming a fake `Authorization: Bearer`
+      value never appears in `log_scrape_error()`'s captured log output — 1 new test
+- [x] Existing test count (see `docs/SPEC.md`'s header) updated: 332 → 350 (18 new tests)
+- [x] Self-verification tier for items 1, 2, 3, 5 (pure test-addition, no production code change)
       — no `/qa-gate` role-switch required per `CLAUDE.md`'s scoped QA-pass rules, but still
-      mutation-tested per the same rigor bar: confirm each new test actually fails if the
-      underlying protection (`_safe_slug()`'s regex, a query's parameterization, `html.escape()`
-      calls, or `log_scrape_error()`'s exception-only logging) is temporarily broken, then
-      restore and confirm green again
-- [ ] Item 4's shared-helper design (if approved) implemented under its own verification tier per
-      `CLAUDE.md`'s default (real production code change touching startup validation → defaults
-      to requiring `/qa-gate` unless there's a clear reason it doesn't)
+      mutation-tested per the same rigor bar: each item's underlying protection (`_safe_slug()`'s
+      regex, `update_job_status`'s parameterization, all three `html.escape()` call sites,
+      `log_scrape_error()`'s exception-only logging) was temporarily broken, confirmed the
+      relevant new test(s) failed with a clear message, restored, confirmed green again — see
+      QA-gate findings recorded separately for full evidence
+- [ ] Item 4's shared-helper design — **not yet implemented, awaiting igalhub's sign-off** (flagged
+      per this ticket's own gate); only the hardening test against the existing
+      `mcp/firecrawl.py::is_available()` instance shipped in this pass
 
-**Not in scope:** no production code changes anticipated for items 1, 2, 3, 5 — the review found
-the underlying code already correct in each case; this ticket is purely about closing the
+**Implementation status (2026-07-23, branch `test/ils-036-security-regression-tests`):** items 1,
+2, 3, 5 fully implemented, mutation-tested, and passing (18 new tests, full suite 332→350, all
+green). Item 4's audit is complete and documented above; its proposed shared-helper code change is
+withheld pending explicit sign-off, per this ticket's own instruction to flag before implementing
+anything beyond test-addition. Pushed to the branch only — not merged to `main`.
+
+**Not in scope:** no production code changes made for items 1, 2, 3, 5 — the review found the
+underlying code already correct in each case; this ticket is purely about closing the
 test-coverage gap so that correctness is enforced going forward, not just true today by
-inspection. Item 4's helper is explicitly out of this ticket's default scope pending sign-off.
+inspection. Item 4's helper remains explicitly out of this ticket's default scope pending sign-off.
 
 ---
 
@@ -1252,4 +1260,4 @@ inspection. Item 4's helper is explicitly out of this ticket's default scope pen
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | DONE |
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
-| ILS-036 | Missing regression tests: `_safe_slug()` path traversal, SQL parameterization | TODO |
+| ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | TODO (items 1,2,3,5 implemented on branch; item 4 pending sign-off) |
