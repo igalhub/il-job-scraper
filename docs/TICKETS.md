@@ -1120,7 +1120,7 @@ identified in the future, adding its `lever_slug` to `companies.yaml` is all tha
 
 ### ILS-036 — Missing regression tests: security-property test-coverage gaps (expanded scope)
 
-**Status:** TODO
+**Status:** DONE — items 1/2/3/5 shipped; item 4 split into ILS-038
 **Priority:** P2
 
 **Background:** Surfaced during a full-codebase security review (2026-07-23) and a follow-up
@@ -1159,16 +1159,13 @@ reading, not on tests that would catch a future regression. Five items, in scope
    - `agents/enrichment_agent.py:266` (`if not api_key:`) — same truthiness check for
      `ANTHROPIC_API_KEY`; a left-in placeholder would reach `anthropic.AsyncAnthropic()` and fail
      loudly at the first real API call, not silently.
-   - **Proposed (not yet implemented, pending sign-off):** a small shared helper,
-     e.g. `is_placeholder_value(value: str | None) -> bool` in a shared module, checking against
-     the known `.env.example` placeholder strings (`your_token_here`, `your_key_here`,
-     `your_bot_token_here`, `your_chat_id_here`, plus the pre-ILS-033 Firecrawl placeholder
-     shape), used to harden `is_available()` and optionally `_check_env_vars()`. **This is a real
-     production-code change, not pure test-addition** — flagged to igalhub before implementation per
-     `CLAUDE.md`'s scoped QA-pass default (when in doubt, require the `/qa-gate` phase). Until
-     that decision is made, this item ships as a hardening test against the one instance that
-     already has a fix (`mcp/firecrawl.py::is_available()`) only — the broader helper is design
-     work for a follow-up decision, not silently implemented here.
+   - **Decision (2026-07-23): defer, don't bundle.** A shared `is_placeholder_value()`-style
+     helper is real production code touching startup validation — the gate for every real
+     scheduled run — and deserves its own plan-gate rather than riding along inside a
+     test-addition ticket. Split out to **ILS-038** (own scope questions, own plan-gate, own
+     `/qa-gate` requirement). This item ships in ILS-036 as a hardening test against the one
+     instance that already has a known fix path (`mcp/firecrawl.py::is_available()`) only — see
+     ILS-038 for the broader design work.
 5. **Secret-leakage-in-logs test (`logging_config.py::log_scrape_error()`)** — lower confidence
    than the others, no confirmed live bug, cheap insurance. `log_scrape_error()` logs `str(exc)`
    for every scrape failure. Add a test simulating a failed request carrying a real-looking
@@ -1205,20 +1202,110 @@ reading, not on tests that would catch a future regression. Five items, in scope
       `log_scrape_error()`'s exception-only logging) was temporarily broken, confirmed the
       relevant new test(s) failed with a clear message, restored, confirmed green again — see
       QA-gate findings recorded separately for full evidence
-- [ ] Item 4's shared-helper design — **not yet implemented, awaiting igalhub's sign-off** (flagged
-      per this ticket's own gate); only the hardening test against the existing
-      `mcp/firecrawl.py::is_available()` instance shipped in this pass
+- [x] Item 4's shared-helper design — **split into ILS-038**, per igalhub's explicit decision
+      (defer, don't bundle); only the hardening test against the existing
+      `mcp/firecrawl.py::is_available()` instance shipped in this ticket
 
-**Implementation status (2026-07-23, branch `test/ils-036-security-regression-tests`):** items 1,
-2, 3, 5 fully implemented, mutation-tested, and passing (18 new tests, full suite 332→350, all
-green). Item 4's audit is complete and documented above; its proposed shared-helper code change is
-withheld pending explicit sign-off, per this ticket's own instruction to flag before implementing
-anything beyond test-addition. Pushed to the branch only — not merged to `main`.
+**Implementation status (2026-07-23, merged to `main`):** items 1, 2, 3, 5 fully implemented,
+mutation-tested, and passing (18 new tests, full suite 332→350, all green). Merged via
+`--no-ff` from `test/ils-036-security-regression-tests`. Item 4's audit is complete and documented
+above; the proposed shared-helper code change is deferred to **ILS-038**, its own ticket with its
+own plan-gate, rather than bundled here.
 
 **Not in scope:** no production code changes made for items 1, 2, 3, 5 — the review found the
 underlying code already correct in each case; this ticket is purely about closing the
 test-coverage gap so that correctness is enforced going forward, not just true today by
-inspection. Item 4's helper remains explicitly out of this ticket's default scope pending sign-off.
+inspection. Item 4's helper is entirely out of this ticket's scope — see ILS-038.
+
+---
+
+### ILS-037 — Missing regression tests for four documented Critical Implementation Rules
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** the test suite is generally thorough (dedup/source-priority, seniority filtering,
+geo logic, and "only score new jobs" are all well covered), but four specific behaviors that
+`CLAUDE.md` documents as hard rules — several phrased in a way that implies they were learned from
+a real past bug — have zero direct test coverage confirming they still hold.
+
+- **SQLite lock retry** (`storage/db.py::_retry()`, line 87) — real implementation: 5 attempts,
+  500ms backoff, re-raises after exhausting retries, matching `CLAUDE.md`'s documented rule
+  exactly. No test simulates a locked DB to confirm the retry count, backoff, or eventual-failure
+  behavior.
+- **Prompt caching on the scoring call** (`agents/enrichment_agent.py:299`,
+  `"cache_control": {"type": "ephemeral"}`) — matches `CLAUDE.md`'s "always set... do not skip"
+  rule. No test asserts this is actually present in the constructed API payload.
+- **`job_id`-as-array-index scoring mapping** (`agents/enrichment_agent.py:283` sets
+  `"job_id": str(idx)`; line 311 maps `score_map` back by that same key) — the documented fix for
+  a real past bug (long URLs as `job_id` inflating token count and truncating Claude's response).
+  No test constructs a batch and confirms the index-keyed response maps back to the correct job.
+- **Apify retry-once-then-skip** (`docs/SPEC.md`'s failure-behavior table: "Apify Actor error →
+  Retry once after 30s → skip query") — no test in `test_apify_client.py` confirms this retries
+  exactly once (not zero, not indefinitely) and skips cleanly rather than crashing once exhausted.
+
+**Acceptance criteria:**
+- [ ] Test for `_retry()`: simulate `sqlite3.OperationalError` on first N calls, confirm it retries
+      up to 5 times with the documented backoff, and confirm it re-raises (doesn't silently
+      swallow) once exhausted
+- [ ] Test confirming the scoring API call payload includes `cache_control: {"type": "ephemeral"}`
+      on the system prompt block
+- [ ] Test constructing a multi-job batch, mocking a Claude response keyed by array index, and
+      confirming `score_map` correctly maps each score back to the right job — including an edge
+      case where indices are out of the expected range or missing, to confirm it fails gracefully
+      rather than silently misassigning
+- [ ] Test for Apify's retry-once-then-skip: mock a first failure + second failure, confirm
+      exactly one retry attempt (not zero, not more) and a clean skip afterward, not a crash
+- [ ] Existing test count (see `docs/SPEC.md`'s header) updated after these land
+- [ ] Self-verification tier (pure test-addition, no production code change expected) — but still
+      mutation-tested per this project's rigor bar: temporarily break each underlying behavior
+      (skip a retry attempt, remove `cache_control`, break the index mapping, remove Apify's
+      retry), confirm the new test catches it with a clear failure message, restore, confirm
+      green again
+
+**Not in scope:** no production code changes anticipated — all four behaviors are believed correct
+today by direct code inspection; this ticket is about enforcing that correctness going forward,
+not fixing anything currently broken. If mutation-testing any of these surfaces an actual bug (not
+just confirming the test catches a deliberate break), stop and report it before proceeding — that
+would be a real finding, not just a coverage gap.
+
+---
+
+### ILS-038 — Shared placeholder-value detection to harden startup/API-key validation
+
+**Status:** TODO (needs its own plan-gate before implementation — touches startup validation,
+which gates every real scheduled run)
+**Priority:** P2
+
+**Background:** ILS-036's audit (item 4) found the ILS-033 placeholder-truthiness pattern isn't
+unique to Firecrawl. Two more instances: `startup_check.py::_check_env_vars()` (line 189,
+`if value:`) for all 4 required env vars, and `agents/enrichment_agent.py:266`
+(`if not api_key:`) for `ANTHROPIC_API_KEY`. Both currently fail loudly (real 401s) rather than
+silently like Firecrawl's case — lower severity than the original incident, but the same root
+shape of bug: an unedited `.env.example` placeholder passes a truthiness check as "configured."
+
+**Proposed direction (not decided/built here):** a shared `is_placeholder_value(value: str | None)
+-> bool` helper checking against known `.env.example` placeholder strings, used to harden the 2-3
+existing truthiness checks.
+
+**Real risk to design around carefully, not the reason to rush this:** `startup_check.py` gates
+every real scheduled run. A poorly-designed detection helper risks false-positiving on a
+legitimate real value and blocking a real run — worse than today's silent gap, not better. Needs
+exact-match-only design (never fuzzy/substring matching against real key formats) and real test
+coverage proving it never false-positives on realistic Apify/Anthropic/Telegram key shapes before
+it's trusted to gate anything.
+
+**Scope questions for the plan-gate:**
+- Exact-match only against a fixed list of known `.env.example` placeholder strings, or a broader
+  heuristic (e.g. "starts with `your_`")? Exact-match is safer but only catches placeholders
+  matching what's in `.env.example` today.
+- New shared module, or alongside existing config-reading logic in `config/loader.py`?
+- Harden just the 3 known instances, or make this a systematic pattern applied to all API-key
+  reads going forward?
+
+**Hard constraint:** no implementation until an explicit plan-gate with igalhub — this is a real
+production-code change touching startup validation, requires a full `/qa-gate` per `CLAUDE.md`'s
+own scoped QA-pass default.
 
 ---
 
@@ -1260,4 +1347,6 @@ inspection. Item 4's helper remains explicitly out of this ticket's default scop
 | ILS-033 | Firecrawl fallback logging crashes on Unicode under systemd's locale | DONE |
 | ILS-034 | Lever source has zero companies configured: populate or retire? | DONE |
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
-| ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | TODO (items 1,2,3,5 implemented on branch; item 4 pending sign-off) |
+| ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
+| ILS-037 | Missing regression tests for four documented Critical Implementation Rules | TODO |
+| ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
