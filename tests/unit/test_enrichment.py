@@ -1,6 +1,7 @@
 """
 Unit tests for the Enrichment Agent: dedup, geo, seniority, rank_score, scoring fallback.
 """
+import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -460,3 +461,82 @@ def test_apply_seniority_senior_jira_passes_when_no_role_category() -> None:
     assert result is not None
     assert result.role_category == "jira_admin"
     assert result.seniority == "senior"
+
+
+# ── ILS-037: scoring reliability regression guards ──────────────────────────
+
+class _FakeAnthropicResponseContent:
+    def __init__(self, text: str) -> None:
+        self.text = text
+
+
+class _FakeAnthropicResponse:
+    def __init__(self, text: str) -> None:
+        self.content = [_FakeAnthropicResponseContent(text)]
+
+
+@pytest.mark.asyncio
+async def test_score_jobs_sets_cache_control_ephemeral_on_system_prompt(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CLAUDE.md: prompt caching must always be set on the scoring system prompt —
+    confirm the constructed API payload actually includes it."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    captured_kwargs: dict = {}
+
+    class FakeMessages:
+        async def create(self, **kwargs):
+            captured_kwargs.update(kwargs)
+            return _FakeAnthropicResponse(json.dumps([{"job_id": "0", "score": 0.9}]))
+
+    class FakeClient:
+        def __init__(self, api_key: str) -> None:
+            self.messages = FakeMessages()
+
+    import anthropic
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeClient)
+
+    jobs = [make_job(job_url="https://acme.com/job/cache-test")]
+    result = await score_jobs(jobs)
+
+    assert result[0].relevance_score == 0.9
+    system_block = captured_kwargs["system"][0]
+    assert system_block["cache_control"] == {"type": "ephemeral"}
+
+
+@pytest.mark.asyncio
+async def test_score_jobs_maps_scores_back_by_array_index(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """CLAUDE.md: job_id must be the array index, not the full job URL (the
+    documented fix for a real past truncation bug). Confirm a multi-job batch
+    maps each score back to the correct job by index, and that a missing index
+    in the response falls back gracefully (0.5) rather than silently
+    misassigning another job's score."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+    class FakeMessages:
+        async def create(self, **kwargs):
+            batch = json.loads(kwargs["messages"][0]["content"])
+            assert batch[0]["job_id"] == "0"
+            assert batch[1]["job_id"] == "1"
+            # Response only scores index "1" — index "0" is missing entirely.
+            return _FakeAnthropicResponse(json.dumps([{"job_id": "1", "score": 0.95}]))
+
+    class FakeClient:
+        def __init__(self, api_key: str) -> None:
+            self.messages = FakeMessages()
+
+    import anthropic
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeClient)
+
+    jobs = [
+        make_job(job_url="https://acme.com/job/A", title="Job A"),
+        make_job(job_url="https://acme.com/job/B", title="Job B"),
+    ]
+    result = await score_jobs(jobs)
+
+    assert result[0].title == "Job A"
+    assert result[0].relevance_score == 0.5  # missing index → graceful fallback, not misassigned
+    assert result[1].title == "Job B"
+    assert result[1].relevance_score == 0.95  # correctly mapped back by its own index

@@ -1221,7 +1221,7 @@ inspection. Item 4's helper is entirely out of this ticket's scope — see ILS-0
 
 ### ILS-037 — Missing regression tests for four documented Critical Implementation Rules
 
-**Status:** TODO
+**Status:** TODO (implemented and mutation-tested on branch `test/ils-037-reliability-regression-tests`, awaiting merge to `main`)
 **Priority:** P2
 
 **Background:** the test suite is generally thorough (dedup/source-priority, seniority filtering,
@@ -1245,29 +1245,37 @@ a real past bug — have zero direct test coverage confirming they still hold.
   exactly once (not zero, not indefinitely) and skips cleanly rather than crashing once exhausted.
 
 **Acceptance criteria:**
-- [ ] Test for `_retry()`: simulate `sqlite3.OperationalError` on first N calls, confirm it retries
-      up to 5 times with the documented backoff, and confirm it re-raises (doesn't silently
-      swallow) once exhausted
-- [ ] Test confirming the scoring API call payload includes `cache_control: {"type": "ephemeral"}`
-      on the system prompt block
-- [ ] Test constructing a multi-job batch, mocking a Claude response keyed by array index, and
+- [x] Test for `_retry()`: simulate `sqlite3.OperationalError` on first N calls, confirm it
+      retries up to 5 times with the documented backoff, and confirm it re-raises (doesn't
+      silently swallow) once exhausted — 2 new tests in `tests/unit/test_db.py`
+      (`test_retry_succeeds_after_transient_lock`, `test_retry_attempts_exactly_5_then_reraises`)
+- [x] Test confirming the scoring API call payload includes `cache_control: {"type": "ephemeral"}`
+      on the system prompt block — 1 new test in `tests/unit/test_enrichment.py`
+- [x] Test constructing a multi-job batch, mocking a Claude response keyed by array index, and
       confirming `score_map` correctly maps each score back to the right job — including an edge
       case where indices are out of the expected range or missing, to confirm it fails gracefully
-      rather than silently misassigning
-- [ ] Test for Apify's retry-once-then-skip: mock a first failure + second failure, confirm
-      exactly one retry attempt (not zero, not more) and a clean skip afterward, not a crash
-- [ ] Existing test count (see `docs/SPEC.md`'s header) updated after these land
-- [ ] Self-verification tier (pure test-addition, no production code change expected) — but still
-      mutation-tested per this project's rigor bar: temporarily break each underlying behavior
-      (skip a retry attempt, remove `cache_control`, break the index mapping, remove Apify's
-      retry), confirm the new test catches it with a clear failure message, restore, confirm
-      green again
+      rather than silently misassigning — 1 new test in `tests/unit/test_enrichment.py`
+- [x] Test for Apify's retry-once-then-skip: mock a first failure + second failure, confirm
+      exactly one retry attempt (not zero, not more) and a clean skip afterward, not a crash —
+      1 new test in `tests/unit/test_apify_client.py`
+- [x] Existing test count (see `docs/SPEC.md`'s header) updated: 350 → 355 (5 new tests)
+- [x] Self-verification tier (pure test-addition, no production code change) — mutation-tested per
+      this project's rigor bar: each behavior (the retry-count guard, `_retry()`'s attempt-cap,
+      `cache_control`, the index-keyed `score_map` mapping, Apify's retry-loop bound) was
+      temporarily broken, the relevant test failed with a clear message every time, then restored
+      and reconfirmed green
 
-**Not in scope:** no production code changes anticipated — all four behaviors are believed correct
-today by direct code inspection; this ticket is about enforcing that correctness going forward,
-not fixing anything currently broken. If mutation-testing any of these surfaces an actual bug (not
-just confirming the test catches a deliberate break), stop and report it before proceeding — that
-would be a real finding, not just a coverage gap.
+**Verification note — all four behaviors confirmed correct, no bug found.** Mutation-testing
+surfaced no actual bug in any of the four; each test failed only when the underlying protection
+was deliberately broken, and passed cleanly once restored. All four Critical Implementation Rules
+in `CLAUDE.md` are now enforced by a real regression test, not just documented.
+
+**Implementation status (2026-07-23, branch `test/ils-037-reliability-regression-tests`):** fully
+implemented, mutation-tested, pushed to the branch only — not merged to `main`.
+
+**Not in scope:** no production code changes made — all four behaviors were confirmed correct by
+direct code inspection and mutation-testing; this ticket enforces that correctness going forward,
+it doesn't fix anything that was broken.
 
 ---
 
@@ -1348,5 +1356,5 @@ own scoped QA-pass default.
 | ILS-034 | Lever source has zero companies configured: populate or retire? | DONE |
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
 | ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
-| ILS-037 | Missing regression tests for four documented Critical Implementation Rules | TODO |
+| ILS-037 | Missing regression tests for four documented Critical Implementation Rules | TODO (implemented on branch, awaiting merge) |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |

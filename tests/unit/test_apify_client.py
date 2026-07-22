@@ -109,3 +109,35 @@ async def test_validate_token_false_on_request_error(monkeypatch: pytest.MonkeyP
         side_effect=httpx.ConnectError("no connection")
     )
     assert await validate_token("any-token") is False
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_run_linkedin_jobs_retries_exactly_once_then_skips(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """docs/SPEC.md: Apify Actor error → retry once after 30s → skip query. Confirm
+    exactly one retry (not zero, not more) and a clean ApifyError, not a crash, once
+    the retry is also exhausted."""
+    monkeypatch.setenv("APIFY_TOKEN", "test-token")
+
+    sleep_calls: list = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleep_calls.append(seconds)
+
+    monkeypatch.setattr("mcp.apify_client.asyncio.sleep", fake_sleep)
+
+    call_count = {"n": 0}
+
+    def responder(request):
+        call_count["n"] += 1
+        return httpx.Response(500, text="Internal Server Error")
+
+    respx.post(ACTOR_URL).mock(side_effect=responder)
+
+    with pytest.raises(ApifyError, match="HTTP 500"):
+        await run_linkedin_jobs("DevOps Engineer", timeout=5)
+
+    assert call_count["n"] == 2  # initial attempt + exactly one retry, not more
+    assert sleep_calls == [30]  # exactly one 30s backoff sleep between them
