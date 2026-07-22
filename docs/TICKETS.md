@@ -90,8 +90,6 @@ utils. All tests offline (no live API calls in CI).
 
 ---
 
-## Planned improvements
-
 ### ILS-008 — Apify partial-failure notification
 
 **Status:** DONE
