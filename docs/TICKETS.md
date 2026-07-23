@@ -2362,7 +2362,7 @@ from `fix/ils-048-backfill-ats-slugs`.
 
 ### ILS-049 — Flip source-conflict priority: confirmed ATS board outranks careers_page
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P1
 
 **Background:** ADR-001 (Option C, accepted 2026-07-23) — first of two tickets implementing the
@@ -2412,8 +2412,16 @@ a mock — confirm ATS wins over `careers_page`; a non-ATS company ("Acme") conf
 order holds; linkedin confirmed still top-priority regardless of ATS config. Mutation-tested:
 reverted `_source_priority()` to always use the legacy table, confirmed both new ATS-priority
 tests failed reproducing the exact old (wrong) `careers_page`-wins outcome, restored, confirmed
-green. Test count 367→371. Full suite: 371 passing. Pushed to `fix/ils-049-ats-priority`, not
-merged — awaiting QA-gate then review.
+green. Test count 367→371. Full suite: 371 passing.
+
+**QA-gate (explicit role-switch): ACCEPT.** Independent full-suite run (371 passed). Independent
+mutation test, different from Dev's own: dropped only the `lever_slug` half of
+`_ats_configured_companies()`'s check — confirmed exactly `test_dedup_ats_company_lever_beats_careers_page`
+failed reproducing the old wrong outcome while the Taboola/greenhouse test correctly kept passing,
+confirming the suite discriminates between the two branches, not just ATS-vs-non-ATS. Confirmed
+14 companies now ATS-configured vs 36 not, matching ILS-048's 6 original + 8 backfilled.
+
+Merged to `main` via `--no-ff` from `fix/ils-049-ats-priority`.
 
 ---
 
@@ -2511,5 +2519,5 @@ write paths unexpectedly, per `CLAUDE.md`'s own default-to-caution rule.
 | ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | DONE |
 | ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
 | ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | DONE |
-| ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | TODO |
+| ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
 | ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | TODO |
