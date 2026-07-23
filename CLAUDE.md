@@ -136,8 +136,10 @@ prompt. Do not skip.
 
 **Seniority filter is hard** — discard non-matching jobs before DB write; never store them.
 
-**Source priority** — `linkedin > careers_page > greenhouse > lever`.
-Apply on dedup conflict.
+**Source priority** — `linkedin > careers_page > greenhouse > lever` by default; for companies
+with a configured `greenhouse_slug`/`lever_slug`, `linkedin > greenhouse > lever > careers_page`
+instead (ILS-049 — the confirmed ATS board outranks generic scraping for those companies only).
+Apply on dedup conflict. See `agents/enrichment_agent.py`'s `_source_priority()`.
 
 **Idempotent writes** — `INSERT OR IGNORE` on `job_url`. Re-running never duplicates.
 

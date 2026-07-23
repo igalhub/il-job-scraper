@@ -485,7 +485,8 @@ il-job-scraper/
 │   │   ├── devops.docx                # Your DevOps CV template (local, not committed)
 │   │   ├── nvidia.docx                # Your NVIDIA DevOps CV template (local, not committed)
 │   │   └── infosystems.docx           # Your InfoSystems CV template (local, not committed)
-│   └── settings.yaml             # Schedule, Telegram, geo, limits
+│   ├── settings.yaml              # Schedule, Telegram, geo, limits
+│   └── validation.py              # Shared placeholder-value detection (env vars / API keys)
 ├── agents/
 │   ├── orchestrator.py            # Coordinates all agents via asyncio
 │   ├── careers_agent.py           # Sub-Agent 1: careers pages
@@ -500,6 +501,7 @@ il-job-scraper/
 │   ├── playwright_scraper.py      # Shared Playwright helper (careers pages + fallback)
 │   ├── greenhouse.py              # Greenhouse JSON API scraper (no HTML parsing)
 │   ├── lever.py                   # Lever JSON API scraper (no HTML parsing)
+│   ├── ats_probe.py               # Read-only Greenhouse/Lever/Ashby board discovery (ILS-050)
 │   └── utils.py                   # parse_relative_date(), shared scraping utilities
 ├── storage/
 │   ├── db.py                      # SQLite schema, migrations, CRUD
@@ -934,7 +936,9 @@ Processes all raw `JobPosting` objects from all three agents.
 **Step 1 — Deduplication:**
 - Exact match on `job_url`
 - Fuzzy: title + company name > 90% similarity → keep higher-priority source
-- Priority: linkedin > careers_page > greenhouse > lever
+- Priority: linkedin > careers_page > greenhouse > lever by default; for companies with a
+  configured `greenhouse_slug`/`lever_slug`, linkedin > greenhouse > lever > careers_page instead
+  (ILS-049 — the confirmed ATS board outranks generic scraping for those companies only)
 
 **Relative date parsing utility (`scrapers/utils.py::parse_relative_date()`):** resolves relative
 date strings ("3 days ago", "לפני שבוע") to absolute ISO dates. Written for a since-retired source
@@ -2049,7 +2053,9 @@ All errors → `errors.log`: timestamp · agent · company · exception message.
 - **Idempotent runs** — `INSERT OR IGNORE` on `job_url`; re-running never duplicates
 - **`linkedin_only` companies** — Orchestrator must check `scraper` field before dispatching Careers Agent
 - **Seniority filter is hard** — discard before DB write, not stored at all. Rationale: seniority is a primary filter for your search (Jira Admin = Senior only; DevOps/SRE = Junior/Mid only). Storing irrelevant seniority jobs adds noise with no benefit. The role keyword expansion in `roles.yaml` is broad enough that false positives are rare.
-- **Source priority on conflict** — linkedin > careers_page > greenhouse > lever
+- **Source priority on conflict** — linkedin > careers_page > greenhouse > lever by default; for
+  companies with a configured `greenhouse_slug`/`lever_slug`, linkedin > greenhouse > lever >
+  careers_page instead (ILS-049)
 - **Central region jobs ranked first** in dashboard and Telegram output (enforced via `rank_score` region boost)
 - **Claude API model for scoring** — `claude-sonnet-4-6`, max_tokens: 1024 (authoritative value in `config/settings.yaml` under `scoring: max_tokens` — do not hardcode in agent code)
 - **Schedule** — Sunday, Tuesday and Thursday only. systemd `OnCalendar=Sun,Tue,Thu *-*-* 08:00:00`
