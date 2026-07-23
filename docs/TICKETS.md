@@ -2427,7 +2427,7 @@ Merged to `main` via `--no-ff` from `fix/ils-049-ats-priority`.
 
 ### ILS-050 — Reusable ATS-probe CLI tool with human-confirmation step
 
-**Status:** TODO (implemented on branch, awaiting merge)
+**Status:** DONE
 **Priority:** P2 (larger scope than ILS-049, sequenced after it per ADR-001's decision)
 
 **Background:** ADR-001 (Option C, accepted 2026-07-23) — second of two tickets. ILS-047 manually
@@ -2504,8 +2504,10 @@ Documented in `CLAUDE.md` (Key File Locations table + Approval Rules summary) an
 existing `verify-greenhouse`/`verify-lever` entries (read-only calls to public 3rd-party APIs, no
 config writes). Updated ADR-001's Action Items — all 4 now merged or pending this ticket's review.
 
-Test count 371→399. Full suite: 399 passing. Pushed to `feat/ils-050-ats-probe-tool`, not
-merged — awaiting review. This closes out ADR-001 entirely once it lands.
+Test count 371→399. Full suite: 399 passing. Merged to `main` via `--no-ff` from
+`feat/ils-050-ats-probe-tool`. **This closes out ADR-001 entirely** — all 4 action items now
+shipped (ILS-049's priority-order fix, this probe tool, and ILS-048's 12-slug backfill that
+triggered the whole investigation).
 
 ---
 
@@ -2561,4 +2563,4 @@ merged — awaiting review. This closes out ADR-001 entirely once it lands.
 | ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
 | ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | DONE |
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
-| ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | TODO (implemented on branch, awaiting merge) |
+| ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | DONE |

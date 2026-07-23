@@ -175,8 +175,8 @@ regardless of which discovery approach is chosen long-term.
 2. [x] Priority-order change scoped as its own ticket — **ILS-049**, opened in `docs/TICKETS.md`
    (requires a `/qa-gate`, dedup logic). **Merged to `main`, 2026-07-23.**
 3. [x] Probe-tool CLI command scoped as its own ticket — **ILS-050**, opened in `docs/TICKETS.md`.
-   **Implemented** as `scrapers/ats_probe.py` / `python main.py probe-ats`, pending merge review.
+   Implemented as `scrapers/ats_probe.py` / `python main.py probe-ats`. **Merged to `main`,
+   2026-07-23.**
 4. [x] ILS-048 (the 12-slug backfill) proceeded independently — **merged to `main`, 2026-07-23.**
 
-All four action items are now either merged or pending final review — ADR-001 closes out once
-ILS-050 lands.
+**All four action items shipped — ADR-001 is closed, 2026-07-23.**
