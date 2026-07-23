@@ -34,7 +34,7 @@ def test_job_posting_invalid_work_mode_coerced() -> None:
 
 
 def test_job_posting_valid_sources() -> None:
-    for source in ("careers_page", "linkedin", "greenhouse", "lever", "alljobs", "drushim"):
+    for source in ("careers_page", "linkedin", "greenhouse", "lever"):
         job = JobPosting(company_name="X", title="T", job_url=f"https://x.com/{source}", source=source)
         assert job.source == source
 
@@ -47,7 +47,7 @@ def test_run_summary_basic() -> None:
         jobs_new=20,
         errors=0,
         status="success",
-        sources={"linkedin": 40, "alljobs": 20},
+        sources={"linkedin": 40, "greenhouse": 20},
     )
     assert rs.jobs_expired == 0
     assert rs.estimated_cost is None

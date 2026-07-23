@@ -192,7 +192,7 @@ def verify_greenhouse() -> None:
     fail = len(results) - ok
     typer.echo(f"\nResults: {ok} OK, {fail} FAILED")
     if fail:
-        typer.echo("Failed slugs fall back to LinkedIn/AllJobs automatically.")
+        typer.echo("Failed slugs fall back to LinkedIn automatically.")
 
 
 # ── verify-lever ──────────────────────────────────────────────────────────
@@ -223,7 +223,7 @@ def verify_lever() -> None:
     fail = len(results) - ok
     typer.echo(f"\nResults: {ok} OK, {fail} FAILED")
     if fail:
-        typer.echo("Failed slugs fall back to LinkedIn/AllJobs automatically.")
+        typer.echo("Failed slugs fall back to LinkedIn automatically.")
 
 
 # ── company management ────────────────────────────────────────────────────

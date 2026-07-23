@@ -22,8 +22,6 @@ SOURCE_PRIORITY = {
     "careers_page": 1,
     "greenhouse": 2,
     "lever": 3,
-    "alljobs": 4,
-    "drushim": 5,
 }
 
 SCORING_SYSTEM_PROMPT = """You are a job relevance scorer for a job seeker in Israel with this profile:

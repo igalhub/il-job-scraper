@@ -64,10 +64,11 @@ async def test_run_record_written_on_success(tmp_db: Path) -> None:
 async def test_sources_summary_includes_greenhouse_and_lever(tmp_db: Path) -> None:
     """
     Regression: job_boards_agent results tagged source='greenhouse'/'lever' must be
-    counted into RunSummary.sources. Previously the per-source counting loop only
-    checked ("alljobs", "drushim", "comeet") — a leftover from before Comeet was
-    replaced — so Greenhouse/Lever counts were silently dropped even though the
-    scrapers themselves worked.
+    counted into RunSummary.sources. Previously the per-source counting loop checked
+    a fixed tuple of source names that no longer matched what job_boards_agent.py
+    actually returned (a leftover from an earlier source-list change) — so
+    Greenhouse/Lever counts were silently dropped even though the scrapers
+    themselves worked.
     """
     boards_jobs = [
         make_job(1, source="greenhouse", job_url="https://boards-api.greenhouse.io/1"),
@@ -90,11 +91,9 @@ async def test_sources_summary_includes_greenhouse_and_lever(tmp_db: Path) -> No
 
     assert summary.sources["greenhouse"] == 2
     assert summary.sources["lever"] == 1
-    # Sources that legitimately found nothing still get a key (used to assert the
-    # digest shows a 0-count line for them rather than omitting them silently).
-    assert summary.sources["alljobs"] == 0
-    assert summary.sources["drushim"] == 0
-    assert "comeet" not in summary.sources
+    # Exactly the 3 sources this run actually attempted — no leftover keys from a
+    # stale fixed tuple of source names (the historical class of bug this test guards).
+    assert set(summary.sources) == {"careers_page", "greenhouse", "lever"}
 
 
 @pytest.mark.asyncio

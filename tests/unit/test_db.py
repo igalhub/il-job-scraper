@@ -130,7 +130,7 @@ def test_expire_stale_jobs(tmp_db: Path) -> None:
         "work_mode": "Unknown",
         "geo_confirmed": False,
         "job_url": "https://acme.com/job/old",
-        "source": "alljobs",
+        "source": "greenhouse",
         "posted_date": None,
         "last_seen_run_id": 1,  # last seen at run 1
         "relevance_score": 0.5,
@@ -164,7 +164,7 @@ def test_expire_stale_jobs_keeps_recent(tmp_db: Path) -> None:
         "work_mode": "Unknown",
         "geo_confirmed": False,
         "job_url": "https://acme.com/job/recent",
-        "source": "alljobs",
+        "source": "greenhouse",
         "posted_date": None,
         "last_seen_run_id": 4,  # last seen at run 4 — within threshold
         "relevance_score": 0.5,
@@ -186,7 +186,7 @@ def test_write_run_returns_id(tmp_db: Path) -> None:
         "errors": 1,
         "status": "success",
         "estimated_cost": '{"apify": 0.048, "claude": 0.002}',
-        "sources_summary": '{"linkedin": 40, "alljobs": 20}',
+        "sources_summary": '{"linkedin": 40, "greenhouse": 20}',
     }
     run_id = write_run(run, tmp_db)
     assert isinstance(run_id, int)
@@ -258,7 +258,7 @@ def test_cleanup_old_descriptions(tmp_db: Path) -> None:
     conn.execute("""
         INSERT INTO jobs (company_id, title, job_url, source, status, raw_description,
                           scraped_at, last_seen_run_id)
-        VALUES (?, 'Old Job', 'https://acme.com/old', 'alljobs', 'rejected',
+        VALUES (?, 'Old Job', 'https://acme.com/old', 'greenhouse', 'rejected',
                 'some big description',
                 datetime('now', '-70 days'), 1)
     """, (company_id,))
@@ -404,12 +404,13 @@ def test_migrate_linkedin_urls_merge_keeps_higher_score_when_new_row_is_higher(t
 
 
 def test_migrate_linkedin_urls_leaves_non_linkedin_urls_untouched(tmp_db: Path) -> None:
-    """AllJobs URLs legitimately contain '?JobID=' — must never be touched, even
-    though they match the '%?%' pattern. Only source='linkedin' rows qualify."""
+    """Non-LinkedIn source URLs can legitimately contain '?' (e.g. job-board query
+    params) — must never be touched, even though they match the '%?%' pattern.
+    Only source='linkedin' rows qualify."""
     seed_companies([{"name": "Acme", "careers_url": None, "linkedin_slug": None, "scraper": "full"}], tmp_db)
     company_id = get_company_id("Acme", tmp_db)
-    alljobs_url = "https://www.alljobs.co.il/SearchResultsGuest.aspx?JobID=98765"
-    upsert_job(_job(company_id, alljobs_url, source="alljobs"), tmp_db)
+    greenhouse_url = "https://boards-api.greenhouse.io/v1/boards/acme/jobs?content=true"
+    upsert_job(_job(company_id, greenhouse_url, source="greenhouse"), tmp_db)
 
     result = migrate_linkedin_urls(tmp_db)
 
@@ -417,7 +418,7 @@ def test_migrate_linkedin_urls_leaves_non_linkedin_urls_untouched(tmp_db: Path) 
     conn = get_connection(tmp_db)
     urls = [r["job_url"] for r in conn.execute("SELECT job_url FROM jobs").fetchall()]
     conn.close()
-    assert urls == [alljobs_url]
+    assert urls == [greenhouse_url]
 
 
 def test_migrate_linkedin_urls_idempotent(tmp_db: Path) -> None:
