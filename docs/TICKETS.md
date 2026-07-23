@@ -1317,6 +1317,59 @@ own scoped QA-pass default.
 
 ---
 
+### ILS-039 — Digest shows raw UTC time instead of local time; degraded-company flag reads too technical
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** Two real usability issues found from an actual production digest (2026-07-23, Thu
+05:00 shown): "1 companies failing repeatedly: Armis — check `python main.py list-companies`".
+
+**Issue 1 — timezone bug**, confirmed via direct code trace, not a scheduling problem.
+`agents/orchestrator.py:99` sets `started_at = datetime.now(timezone.utc).isoformat()` —
+explicitly UTC. `send_digest()`'s `date_str = dt.strftime("%a %d %b %Y · %H:%M")` formats that
+same UTC value with no conversion to local time. Israel is UTC+3 (IDT) in July, so a run that
+genuinely fired at the scheduled 08:00 local time gets recorded as 05:00 UTC and displayed as
+05:00, unconverted — the pipeline runs exactly on schedule, only the displayed clock is wrong.
+
+**Issue 2 — degraded-company flag wording is too technical for a quick phone glance.** Current:
+`f"\n⚠️ {len(...)} companies failing repeatedly: {names} — check <code>python main.py
+list-companies</code>"`. Two problems: no singular/plural handling ("1 companies" reads wrong),
+and the trailing raw CLI command reference is developer-facing noise in a notification meant for
+a quick glance, not something actionable from a phone.
+
+**Fix 1:** convert `started_at` to Israel local time before formatting, using
+`zoneinfo.ZoneInfo("Asia/Jerusalem")` (stdlib, Python 3.9+, correctly handles the IDT/IST seasonal
+transition automatically — not a hardcoded fixed UTC+3 offset, which would break in winter).
+
+**Fix 2:** fix the pluralization ("1 company" vs "N companies") and drop the raw CLI command
+reference — reword to read naturally at a glance (e.g. "⚠️ Armis has been failing to scrape
+repeatedly" for one, "⚠️ 3 companies have been failing to scrape repeatedly: Armis, X, Y" for
+several).
+
+**Acceptance criteria:**
+- [ ] `send_digest()` converts `started_at` to `Asia/Jerusalem` local time via `zoneinfo` before
+      formatting `date_str`
+- [ ] Degraded-company section correctly pluralizes singular vs. plural and drops the raw CLI
+      command reference
+- [ ] Existing `test_digest_flags_degraded_companies`/`test_digest_omits_degraded_section_when_empty`
+      (ILS-030) updated for the new wording
+- [ ] New test: singular case (`degraded_companies=["Armis"]`) → correct singular phrasing
+- [ ] New test: `date_str` reflects local Israel time, not raw UTC — construct a `RunSummary` with
+      a known UTC `started_at` (e.g. `05:00:00Z`) and assert the formatted digest text shows
+      `08:00`, not `05:00`
+- [ ] Existing test count (see `docs/SPEC.md`'s header) updated after these land
+- [ ] Self-verification tier (display-only logic reading already-computed values, no DB writes, no
+      idempotency/dedup path touched) — mutation-tested per this project's rigor bar: revert the
+      timezone conversion, confirm the new test catches the wrong hour; revert the pluralization
+      fix, confirm the new test catches "1 companies"; restore, confirm green again
+
+**Not in scope:** no changes to `agents/orchestrator.py`'s UTC-based `started_at` storage (correct
+as-is — UTC is the right internal representation; only the digest's *display* needs local-time
+conversion) or to any other notification function.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1358,3 +1411,4 @@ own scoped QA-pass default.
 | ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
+| ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | TODO |
