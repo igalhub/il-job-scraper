@@ -78,6 +78,67 @@ def test_dedup_source_priority_linkedin_over_lever() -> None:
     assert result[0].source == "linkedin"
 
 
+# ── ATS-configured source priority (ILS-049 / ADR-001) ─────────────────────
+# Taboola and Cloudinary are real companies with greenhouse_slug/lever_slug configured in
+# config/companies.yaml (ILS-048) — used here instead of a synthetic company name so this test
+# exercises the actual config lookup, not a mocked one. "Acme" (used above and below) is
+# deliberately NOT in config/companies.yaml — it stands in for any company with no configured
+# ATS slug, and must keep the legacy priority order.
+
+def test_dedup_ats_company_greenhouse_beats_careers_page() -> None:
+    """Real-data regression for ILS-047's headline finding: Taboola's careers_page scrape was
+    100% nav-chrome garbage while its Greenhouse board had 86 real jobs. Title text here is
+    representative of that documented nav-chrome pattern (ILS-043/044), not a live fetch —
+    taboola.com is DNS-blocked in this sandbox (same finding ILS-043 already made)."""
+    job_cp = make_job(
+        company_name="Taboola", source="careers_page", title="Learn More",
+        job_url="https://www.taboola.com/careers/12345",
+    )
+    job_gh = make_job(
+        company_name="Taboola", source="greenhouse",
+        title="Data Platform Engineering Team Leader",
+        job_url="https://www.taboola.com/careers/12345",
+    )
+    result = deduplicate([job_cp, job_gh])
+    assert len(result) == 1
+    assert result[0].source == "greenhouse"
+    assert result[0].title == "Data Platform Engineering Team Leader"
+
+
+def test_dedup_ats_company_lever_beats_careers_page() -> None:
+    """Cloudinary has a real, configured lever_slug (ILS-048) — Lever should win here too."""
+    job_cp = make_job(
+        company_name="Cloudinary", source="careers_page",
+        job_url="https://cloudinary.com/careers/999",
+    )
+    job_lv = make_job(
+        company_name="Cloudinary", source="lever",
+        title="Staff Backend Engineer - Media Management",
+        job_url="https://cloudinary.com/careers/999",
+    )
+    result = deduplicate([job_lv, job_cp])
+    assert len(result) == 1
+    assert result[0].source == "lever"
+
+
+def test_dedup_non_ats_company_careers_page_still_beats_greenhouse() -> None:
+    """Regression: a company with NO configured ATS slug keeps the legacy order — careers_page
+    remains its only real source, unaffected by ILS-049's change."""
+    job_cp = make_job(company_name="Acme", source="careers_page", job_url="https://acme.com/x")
+    job_gh = make_job(company_name="Acme", source="greenhouse", job_url="https://acme.com/x")
+    result = deduplicate([job_gh, job_cp])
+    assert len(result) == 1
+    assert result[0].source == "careers_page"
+
+
+def test_dedup_linkedin_still_wins_over_ats_source() -> None:
+    """LinkedIn stays top priority regardless of ATS configuration."""
+    job_li = make_job(company_name="Taboola", source="linkedin", job_url="https://x.com/1")
+    job_gh = make_job(company_name="Taboola", source="greenhouse", job_url="https://x.com/1")
+    result = deduplicate([job_gh, job_li])
+    assert result[0].source == "linkedin"
+
+
 # ── Geo resolution ────────────────────────────────────────────────────────
 
 def test_geo_city_alias_tel_aviv_yafo() -> None:

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from thefuzz import fuzz
 
-from config.loader import load_roles, load_settings
+from config.loader import load_companies, load_roles, load_settings
 from config.validation import is_placeholder_value
 from storage.db import DB_PATH, expire_stale_jobs, get_company_id, get_existing_relevance_scores, upsert_job
 from storage.models import JobPosting
@@ -24,6 +24,32 @@ SOURCE_PRIORITY = {
     "greenhouse": 2,
     "lever": 3,
 }
+
+# For companies with a confirmed ATS board (greenhouse_slug/lever_slug configured), the ATS
+# board is more reliable than generic careers_page scraping — ILS-047 quantified this (careers_page
+# is the source of every precision bug this session; Taboola's careers_page scrape was 100% garbage
+# while its unused Greenhouse board had 86 real jobs). See ADR-001. This table is used instead of
+# SOURCE_PRIORITY only for companies with a configured slug; companies without one keep the legacy
+# order (careers_page remains their only real source, so this has no practical effect there).
+ATS_SOURCE_PRIORITY = {
+    "linkedin": 0,
+    "greenhouse": 1,
+    "lever": 2,
+    "careers_page": 3,
+}
+
+
+def _ats_configured_companies() -> set[str]:
+    """Names of companies with a configured greenhouse_slug or lever_slug."""
+    return {
+        c["name"] for c in load_companies()
+        if c.get("greenhouse_slug") or c.get("lever_slug")
+    }
+
+
+def _source_priority(source: str, company_name: str, ats_companies: set[str]) -> int:
+    table = ATS_SOURCE_PRIORITY if company_name in ats_companies else SOURCE_PRIORITY
+    return table.get(source, 99)
 
 SCORING_SYSTEM_PROMPT = """You are a job relevance scorer for a job seeker in Israel with this profile:
 - 15+ years experience in QA engineering, Atlassian administration (Jira/Confluence), and DevOps-adjacent work
@@ -50,6 +76,7 @@ Return ONLY a JSON array, no preamble, no markdown:
 # ── Step 1: Deduplication ─────────────────────────────────────────────────
 
 def deduplicate(jobs: list[JobPosting]) -> list[JobPosting]:
+    ats_companies = _ats_configured_companies()
     seen_urls: dict[str, JobPosting] = {}
     result: list[JobPosting] = []
 
@@ -57,7 +84,8 @@ def deduplicate(jobs: list[JobPosting]) -> list[JobPosting]:
         url = job.job_url
         if url in seen_urls:
             existing = seen_urls[url]
-            if SOURCE_PRIORITY.get(job.source, 99) < SOURCE_PRIORITY.get(existing.source, 99):
+            if (_source_priority(job.source, job.company_name, ats_companies)
+                    < _source_priority(existing.source, existing.company_name, ats_companies)):
                 seen_urls[url] = job
         else:
             seen_urls[url] = job
@@ -72,7 +100,8 @@ def deduplicate(jobs: list[JobPosting]) -> list[JobPosting]:
         for existing in kept:
             existing_key = f"{existing.title} {existing.company_name}".lower()
             if fuzz.token_sort_ratio(job_key, existing_key) > 80:
-                if SOURCE_PRIORITY.get(job.source, 99) < SOURCE_PRIORITY.get(existing.source, 99):
+                if (_source_priority(job.source, job.company_name, ats_companies)
+                        < _source_priority(existing.source, existing.company_name, ats_companies)):
                     kept.remove(existing)
                     kept.append(job)
                 is_dup = True
