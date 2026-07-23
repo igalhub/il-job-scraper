@@ -2275,6 +2275,174 @@ No fix implemented here, per this ticket's investigation-only charter.
 
 ---
 
+### ILS-048 — Backfill 12 confirmed ATS slugs found by ILS-047
+
+**Status:** TODO (implemented on branch, awaiting merge)
+**Priority:** P1
+
+**Background:** ILS-047 live-verified (two ways per hit — `company_name` field cross-check plus a
+fake-slug-404 sanity check) that these 12 companies have a real, confirmed ATS board:
+
+| Company | Platform | Slug |
+|---|---|---|
+| Payoneer | Greenhouse | `payoneer` |
+| Cato Networks | Greenhouse | `catonetworks` |
+| Taboola | Greenhouse | `taboola` |
+| WalkMe | Lever | `walkme` |
+| AppsFlyer | Greenhouse | `appsflyer` |
+| JFrog | Greenhouse | `jfrog` |
+| Cloudinary | Lever | `cloudinary` |
+| Redis Labs | Ashby | `redis` |
+| LivePerson | Greenhouse | `liveperson` |
+| monday.com | Ashby | `monday.com` |
+| Wiz | Ashby | `wiz` |
+| Snyk | Ashby | `snyk` |
+
+**Note:** `job_boards_agent.py` currently only implements Greenhouse and Lever scraping — Ashby is
+not yet a supported source. The 4 Ashby hits (Redis Labs, monday.com, Wiz, Snyk) cannot be
+backfilled as a working data source the same way the other 8 can; confirm current source support
+before implementing (don't assume — verify against `job_boards_agent.py`/`scrapers/` directly).
+
+**Fix:** add the relevant `greenhouse_slug`/`lever_slug` field to each of the 8
+Greenhouse/Lever-confirmed companies' entries in `config/companies.yaml`, keeping `scraper: full`
+as-is (established precedent from ILS-046 and the 6 pre-existing entries). For the 4 Ashby-only
+hits, do not add a slug field that nothing reads — instead flag them explicitly in this ticket's
+own completion notes as "confirmed real board, no scraper support yet" so the information isn't
+lost, and note it as a candidate for a future Ashby-scraper ticket if igalhub wants it.
+
+**Scope:** config-only for the 8 Greenhouse/Lever companies. No new scraping code.
+
+**Verification tier:** self-verification (config-only, same tier as ILS-041/046) — but remember
+the ILS-046 finding: `python main.py run --company "<name>"` does NOT exercise the Greenhouse/Lever
+path (`orchestrator.py`'s boards branch gates on `if not single_company`) — use `scrapers/
+greenhouse.py::scrape()` / `scrapers/lever.py::scrape()` directly, or `--agent boards` without
+`--company`, to actually verify each addition, per the CLAUDE.md note just added for this exact
+gap.
+
+**Completion notes (Developer, 2026-07-23, branch `fix/ils-048-backfill-ats-slugs`):**
+Confirmed `job_boards_agent.py` only implements Greenhouse and Lever (`_run_greenhouse`/
+`_run_lever`, gated on `get_greenhouse_companies()`/`get_lever_companies()` in `config/loader.py`
+filtering on presence of `greenhouse_slug`/`lever_slug`) — no Ashby support, matching the ticket's
+assumption exactly. Added the 8 confirmed slugs to `config/companies.yaml` (one line each,
+`scraper: full` unchanged): `greenhouse_slug` for Payoneer (`payoneer`), Cato Networks
+(`catonetworks`), Taboola (`taboola`), AppsFlyer (`appsflyer`), JFrog (`jfrog`), LivePerson
+(`liveperson`); `lever_slug` for WalkMe (`walkme`), Cloudinary (`cloudinary`).
+
+**Live verification (`scrapers/greenhouse.py::scrape()` / `scrapers/lever.py::scrape()` called
+directly, not `--company`):**
+
+| Company | Result | Sample title |
+|---|---|---|
+| Cato Networks | 4 jobs | AI Security - AI Platform Engineer (Tel Aviv) |
+| Taboola | 2 jobs | Data Platform Engineering Team Leader (Tel Aviv) |
+| AppsFlyer | 1 job | Senior Support Engineer (Herzliya) |
+| WalkMe | 2 jobs | DevOps Engineer Cloud Engineering Team (Tel Aviv) |
+| Payoneer | 0 jobs | — |
+| JFrog | 0 jobs | — |
+| LivePerson | 0 jobs | — |
+| Cloudinary | 0 jobs | — |
+
+The 4 zero-result companies were investigated rather than accepted at face value: cross-checked
+each board's raw API response directly. Payoneer (18 Israel postings), JFrog (8), Cloudinary (9)
+all have real Israel-located jobs on their boards, but none match this pipeline's DevOps/SRE/
+infra/support role-keyword list (e.g. Payoneer's Israel roles are Backend Developer, Product
+Manager, Treasury Operations Analyst, R&D Team Leader — none are DevOps/SRE/support). LivePerson
+has 0 Israel-located postings at all on its board right now. All 4 zero-results are confirmed
+correct role-filtering, not a bug or a bad slug.
+
+**Ashby (out of scope per ticket):** Redis Labs, monday.com, Wiz, Snyk confirmed real live boards
+by ILS-047 but have no scraper support — no config field added for them, since `job_boards_agent.py`
+has nothing that would read it. Candidate for a future Ashby-scraper ticket.
+
+Config-only, self-verification tier (per `CLAUDE.md` scoped rules, same tier as ILS-041/046). Full
+suite run: 367 passed, unaffected (no test changes — config-only). Pushed to
+`fix/ils-048-backfill-ats-slugs`, not merged — awaiting review.
+
+---
+
+### ILS-049 — Flip source-conflict priority: confirmed ATS board outranks careers_page
+
+**Status:** TODO
+**Priority:** P1
+
+**Background:** ADR-001 (Option C, accepted 2026-07-23) — first of two tickets implementing the
+decision. Today's dedup-conflict priority order is `linkedin > careers_page > greenhouse > lever`.
+ILS-043/044/047 showed this is backwards for any company with a confirmed ATS board:
+`careers_page`'s generic scraping is the least reliable source in the whole pipeline (source of
+every precision bug this session — ILS-024/031/035/043/044/045), while Greenhouse/Lever have been
+reliable all session. Taboola was the clearest case: 100% garbage from `careers_page` while its
+real Greenhouse board sat unused.
+
+**Fix:** invert the order specifically for companies with a configured `greenhouse_slug` or
+`lever_slug` — for those companies, `greenhouse`/`lever` should win on URL conflict against
+`careers_page`, not lose to it. `linkedin` stays highest priority (unaffected — no evidence against
+its reliability this session). For companies with NO configured ATS slug, `careers_page` remains
+the only real source and this change has no effect.
+
+**This is dedup/idempotency logic — requires a full `/qa-gate` per `CLAUDE.md`'s own scoped rule**
+(explicitly listed: "the `job_url` `INSERT OR IGNORE` pattern, source-priority merges"). Do not
+self-verify only.
+
+**Scope:**
+1. Locate the actual conflict-resolution implementation (`SOURCE_PRIORITY` in
+   `agents/enrichment_agent.py`, per ILS-040's earlier reference to it, or wherever it actually
+   lives — confirm directly, don't assume from a ticket reference alone) and update the ordering
+   logic to be conditional on whether a company has a configured ATS slug, not a flat global order.
+2. Real-data regression tests: construct a conflict scenario using real captured data where
+   possible (e.g. a Taboola job appearing from both `careers_page` and `greenhouse` with
+   different title quality) and assert the ATS-sourced version wins.
+3. Confirm no regression for companies with no ATS slug — `careers_page` must remain authoritative
+   there (there's nothing else to prefer).
+4. Mutation-test: revert the conditional logic, confirm the new test fails with a clear message
+   reproducing the old (wrong) outcome, restore, confirm green.
+
+**Verification tier:** full `/qa-gate` required (dedup/idempotency logic).
+
+---
+
+### ILS-050 — Reusable ATS-probe CLI tool with human-confirmation step
+
+**Status:** TODO
+**Priority:** P2 (larger scope than ILS-049, sequenced after it per ADR-001's decision)
+
+**Background:** ADR-001 (Option C, accepted 2026-07-23) — second of two tickets. ILS-047 manually
+probed 30 companies against Greenhouse/Lever/Ashby's public APIs, using multiple slug-guess
+variants and a two-way authenticity check (response `company_name` cross-check, fake-slug-404
+sanity check) before trusting any hit. This was effective but entirely manual — ILS-041 already
+showed the same gap reopens immediately whenever new companies are added. This ticket packages
+ILS-047's exact methodology into a reusable, repeatable tool.
+
+**Scope:**
+1. New CLI command (e.g. `python main.py probe-ats --company "<name>"` and
+   `python main.py probe-ats --all-unconfigured`) implementing ILS-047's exact verification method:
+   multiple slug-guess variants (raw `linkedin_slug`, hyphen-stripped, lowercase-no-spaces,
+   first-word-only, common-suffix-stripped) against Greenhouse/Lever/Ashby's public APIs, with the
+   same two-way authenticity check before reporting a hit.
+2. Output is a human-readable report of candidate matches — this command must NOT write to
+   `config/companies.yaml` automatically. A human confirms before any config change, per ADR-001's
+   explicit false-positive-risk constraint (company-name-to-slug matching isn't fully
+   deterministic).
+3. Ashby is a real, confirmed-live platform per ILS-047/048 (4 hits: Redis Labs, monday.com, Wiz,
+   Snyk) but has no scraper implementation yet — this ticket's probe tool CAN detect Ashby boards
+   (reuse ILS-047's method), but actually scraping them is out of scope here; report Ashby hits as
+   "confirmed, no scraper support" same as ILS-048 did manually.
+4. Run the finished tool once against the 18 companies ILS-047 found no board for, to confirm no
+   false negatives were introduced by the tool vs. ILS-047's manual process (same candidates should
+   come back empty).
+5. Document the new command in `CLAUDE.md`'s Key File Locations / approval-rules tables as
+   appropriate (read-only network calls to 3rd-party public APIs — decide if this needs an
+   allow-list entry in `.claude/settings.json`, don't assume).
+
+**Not in scope:** integrating the probe into `add-company` automatically, or into the scheduled
+production run — this is an on-demand tool for now, per ADR-001's Option C (not D).
+
+**Verification tier:** self-verification is likely sufficient (no DB writes, no dedup/idempotency
+logic touched — it's a read-only reporting tool) but confirm this holds once the actual
+implementation is seen; default to requiring a QA-gate if anything about the final design touches
+write paths unexpectedly, per `CLAUDE.md`'s own default-to-caution rule.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2325,3 +2493,6 @@ No fix implemented here, per this ticket's investigation-only charter.
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
 | ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | DONE |
 | ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
+| ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | TODO (implemented on branch, awaiting merge) |
+| ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | TODO |
+| ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | TODO |
