@@ -2,6 +2,7 @@ import asyncio
 from pathlib import Path
 from typing import Optional
 
+import httpx
 import typer
 from dotenv import load_dotenv
 
@@ -290,6 +291,75 @@ def set_scraper(
     conn.commit()
     conn.close()
     typer.echo(f"Set {company} scraper to '{mode}' (DB record only — edit config/companies.yaml to change real scraping eligibility)")
+
+
+# ── probe-ats ─────────────────────────────────────────────────────────────
+
+@app.command(name="probe-ats")
+def probe_ats(
+    company: Optional[str] = typer.Option(None, "--company", help="Probe a single company by name"),
+    all_unconfigured: bool = typer.Option(
+        False, "--all-unconfigured",
+        help="Probe every company with no greenhouse_slug/lever_slug configured",
+    ),
+) -> None:
+    """Probe Greenhouse/Lever/Ashby for a real ATS board (ILS-047's methodology, packaged — ILS-050).
+
+    Read-only report tool — does NOT write to config/companies.yaml. Any hit found here must be
+    confirmed by a human and added to config by hand, per ADR-001's false-positive-risk constraint
+    (company-name-to-slug matching is not fully deterministic).
+    """
+    from config.loader import load_companies
+    from scrapers.ats_probe import probe_company, sanity_check_fake_slug_rejected
+
+    if not company and not all_unconfigured:
+        typer.echo("Specify --company \"<name>\" or --all-unconfigured.")
+        raise typer.Exit(code=1)
+
+    companies = load_companies()
+    if company:
+        targets = [c for c in companies if c["name"].lower() == company.lower()]
+        if not targets:
+            typer.echo(f"No company named '{company}' in config/companies.yaml.")
+            raise typer.Exit(code=1)
+    else:
+        targets = [c for c in companies if not c.get("greenhouse_slug") and not c.get("lever_slug")]
+
+    async def _run() -> None:
+        sanity = await sanity_check_fake_slug_rejected()
+        for platform, ok in sanity.items():
+            if not ok:
+                typer.echo(
+                    f"WARNING: {platform}'s fake-slug sanity check did not behave as expected — "
+                    f"results for {platform} in this run may be unreliable.\n"
+                )
+
+        async with httpx.AsyncClient(timeout=15) as client:
+            for c in targets:
+                typer.echo(f"Probing {c['name']}...")
+                results = await probe_company(client, c)
+                any_hit = False
+                for platform, hit in results.items():
+                    if hit is None:
+                        continue
+                    any_hit = True
+                    if platform == "ashby":
+                        typer.echo(
+                            f"  [{hit.confidence:10s}] {platform:10s} slug={hit.slug!r} "
+                            f"— confirmed, no scraper support yet ({hit.note})"
+                        )
+                    else:
+                        typer.echo(f"  [{hit.confidence:10s}] {platform:10s} slug={hit.slug!r} ({hit.note})")
+                if not any_hit:
+                    typer.echo("  no board found")
+                typer.echo("")
+
+        typer.echo(
+            "Report only — nothing written to config/companies.yaml. Review each hit above and "
+            "add the matching greenhouse_slug/lever_slug by hand if confirmed."
+        )
+
+    asyncio.run(_run())
 
 
 # ── tailor ────────────────────────────────────────────────────────────────

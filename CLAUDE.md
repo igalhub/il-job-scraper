@@ -207,6 +207,7 @@ config change, call the scraper module directly (e.g. `scrapers/greenhouse.py::s
 | Enrichment pipeline | `agents/enrichment_agent.py` |
 | Orchestrator | `agents/orchestrator.py` |
 | Placeholder-value detection (env var / API key checks) | `config/validation.py` |
+| ATS-board probe tool (Greenhouse/Lever/Ashby discovery, read-only) | `scrapers/ats_probe.py`, CLI: `python main.py probe-ats --company "<name>"` / `--all-unconfigured` |
 | Systemd units | `systemd/` (username: igalv) |
 
 ## Approval Rules (summary — full list in .claude/settings.json)
@@ -215,7 +216,8 @@ Auto-approved: `git *`, `uv *`, `pytest *`, `playwright install*`, `python main.
 `python main.py run --dry-run*`, `python main.py run --company *`, `python main.py run --agent *`,
 `python main.py verify-*`, `python main.py telegram --test`, `python main.py dashboard*`,
 `python main.py stats*`, `python main.py diff`, `python main.py backup`, `python main.py cleanup*`,
-`python main.py list-companies`, `npx *`
+`python main.py list-companies`, `python main.py probe-ats*` (read-only 3rd-party API calls, no
+config writes — same category as `verify-*`), `npx *`
 
 Pause for confirmation: `python main.py run` (bare — hits Apify + Claude API, costs money),
 `python main.py run --dashboard`, `systemctl start*`/`restart*` and `systemctl --user
