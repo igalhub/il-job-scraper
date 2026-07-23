@@ -2646,7 +2646,7 @@ No fix implemented here, per this ticket's investigation-only charter. Full suit
 
 ### ILS-052 — Title-quality pre-filter for careers_page + fallback-score log line
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P1
 
 **Background:** ILS-051's investigation (live-verified) found the real current fallback-score rate
@@ -2723,8 +2723,18 @@ batch-failure paths. New test `test_score_jobs_logs_when_job_id_missing_from_res
 that scored successfully. Mutation-tested: removed the log line, confirmed the test failed,
 restored, confirmed green.
 
-Test count 399→403. Full suite: 403 passing. Pushed to
-`fix/ils-052-title-filter-and-fallback-log`, not merged — awaiting QA-gate (Part 1) then review.
+Test count 399→403. Full suite: 403 passing.
+
+**QA-gate (explicit role-switch): ACCEPT.** Independent full-suite run (403 passed). Adversarially
+checked all 452 distinct titles in the real production DB — only the 25 confirmed-garbage ones
+caught, zero real titles wrongly filtered; also hand-tried 19 plausible real-title variants
+("Product Manager", "General Counsel", "Skip Tracing Specialist", etc.) — all correctly survive.
+Independent mutation test, different from Dev's own: introduced a subtle typo in the `"skip to "`
+prefix (`"skip too "`) rather than repeating Dev's wholesale-removal/over-broadening mutations —
+both garbage-detection tests failed with a clear message, confirming sensitivity to a realistic
+single-character regression. Reverted, confirmed clean, full suite green.
+
+Merged to `main` via `--no-ff` from `fix/ils-052-title-filter-and-fallback-log`.
 
 ---
 
@@ -2782,4 +2792,4 @@ Test count 399→403. Full suite: 403 passing. Pushed to
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
 | ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | DONE |
 | ILS-051 | Investigate scoring-fallback reliability (the ~0.5 default-score finding) | DONE (investigation only) |
-| ILS-052 | Title-quality pre-filter for careers_page + fallback-score log line | TODO |
+| ILS-052 | Title-quality pre-filter for careers_page + fallback-score log line | DONE |
