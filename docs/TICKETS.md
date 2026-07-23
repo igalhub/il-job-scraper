@@ -1449,6 +1449,81 @@ done (see above).
 code change here). `docs/SPEC.md`'s historical changelog entries are a historical record and are
 not rewritten.
 
+### ILS-041 — Expand company roster: add 8 Israeli unicorns not currently tracked
+
+**Status:** TODO (implemented on branch, awaiting merge)
+**Priority:** P2
+
+**Background:** roster was fixed at 42 companies. igalhub asked to enlarge it with real, current,
+valuable Israeli hi-tech companies ("most valuable / scrappable"). Researched via web search
+(2026-07-23) and cross-checked against the existing 42-name list in `config/companies.yaml` to
+exclude duplicates (Cato Networks, Transmit Security, and Lightricks were already present and are
+excluded from this batch).
+
+**Candidates (igalhub-approved set — the "8 unicorns" option, multinationals with harder-to-scrape
+global career portals were explicitly declined):**
+StarkWare Industries, Moon Active, DriveNets, Hibob, Earnix, Next Silicon, StoreDot, Decart.
+
+**Why this set over the multinational alternative:** these are Israeli-native scale-ups, which —
+based on this roster's existing pattern — are more likely to run a dedicated, simpler careers page
+or a known ATS (Greenhouse/Lever/Comeet) that this pipeline's existing scrapers already handle,
+rather than a large generic global Workday-style portal with heavy location filtering.
+
+**Scope:**
+1. For each of the 8 companies, live-verify (not assume) the real careers page URL and LinkedIn
+   company slug — same live-verification discipline as ILS-034's Lever check and ILS-031/ILS-035's
+   Aqua Security DOM checks. Do not fabricate a `linkedin_slug` from a guessed naming convention;
+   confirm it resolves to the real company page.
+2. If a company's careers page is backed by Greenhouse or Lever, add the matching
+   `greenhouse_slug`/`lever_slug` field (per the existing pattern already used by 5 companies) and
+   verify it live the same way ILS-034 verified (and disproved) its 8 Lever candidates — do not
+   assume a slug guess resolves.
+3. Append entries to `config/companies.yaml` following the existing schema (`name`,
+   `careers_url`, `linkedin_slug`, `scraper: full` or `linkedin_only` with an inline ATS comment
+   per the existing convention, e.g. `# Workday ATS`).
+4. For each newly added company, run `python main.py run --company "<name>"` (already
+   allow-listed) to confirm it scrapes without error before declaring the entry good — a company
+   that can't be verified this way should be flagged back to igalhub, not silently added anyway.
+5. Update `docs/SPEC.md`'s changelog with a new version entry and `docs/TICKETS.md`'s status
+   table.
+
+**Not in scope:** the 4-multinational alternative set (NVIDIA/Google/Microsoft/Applied Materials
+Israel) — explicitly declined by igalhub in favor of the unicorn set; scraper-code changes — this
+ticket only adds config entries, using the pipeline's existing scraping strategies as-is.
+
+**Verification tier:** self-verification (config-only change, no DB schema/write-path change) —
+but held to the same rigor as a declared QA phase per `CLAUDE.md`: every URL/slug live-checked,
+every new company smoke-tested via `--company`, not just added on the strength of a web search.
+
+**Acceptance criteria:**
+- [x] All 8 `linkedin_slug` values live-verified to resolve to the real company's LinkedIn page
+- [x] All 8 `careers_url` values live-verified as the real, current careers page
+- [x] All 8 checked directly against Greenhouse's/Lever's public APIs for ATS backing (none found —
+      no `greenhouse_slug`/`lever_slug` added)
+- [x] All 8 smoke-tested via `python main.py run --company "<name>"`, with actual stored row
+      content inspected (not just the summary log line) before declaring any entry good
+- [x] Entries that failed verification flagged rather than silently added
+- [ ] Merged to `main`
+
+**Implementation status (2026-07-23, on branch `feature/ils-041-expand-roster`, NOT merged):**
+all 8 companies added to `config/companies.yaml`. **Finding: all 8 failed `scraper: full`
+verification** — every one's careers-page scrape returned nav/filter-menu chrome as fake job
+titles (`"Careers"`, `"VIEW OPEN POSITIONS"`, `"MORE INFO"`, `"submit your cv"`, and for Earnix,
+its own country/department filter-menu text) with `location_raw` empty on every row. This was
+missed on the first pass for 3 of the 8 (StarkWare, Moon Active, DriveNets) by trusting the
+plausible-looking summary log line ("N new jobs") alone — only caught by going back and
+inspecting the actual DB rows for all 8, the same rigor already applied to the other 5. Decart's
+Ashby-hosted board returned a clean 0 (not garbage) across all 3 scrape strategies — flagged
+rather than trusted anyway, per the ticket's own no-silent-add rule. All 8 corrected to
+`scraper: linkedin_only`, matching the existing pattern for Check Point/CyberArk/Amdocs's
+unscrapable Workday portals, each with an inline comment recording what was actually observed.
+All garbage rows deleted from the local DB before commit. **Not verified this session:** the
+`linkedin_only` path's actual output, since LinkedIn scraping is currently disabled in this
+environment (Apify limit reached) — only the slugs' existence was confirmed, not that scraping
+them surfaces real jobs for these companies. Full test suite unaffected (347 passing, no test
+changes — config-only). Pushed to branch for igalhub's independent review; not merged, not flipped
+to DONE.
+
 ---
 
 ## Ticket status
@@ -1494,3 +1569,4 @@ not rewritten.
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
+| ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | TODO |
