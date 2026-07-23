@@ -196,10 +196,11 @@ Firecrawl's servers.
 
 ## Approval Rules (summary — full list in .claude/settings.json)
 
-Auto-approved: `git *`, `uv *`, `pytest *`, `playwright install*`, `python main.py run --dry-run*`,
-`python main.py run --company *`, `python main.py run --agent *`, `python main.py verify-*`,
-`python main.py telegram --test`, `python main.py dashboard*`, `python main.py stats*`,
-`python main.py diff`, `python main.py backup`, `python main.py cleanup*`, `npx *`
+Auto-approved: `git *`, `uv *`, `pytest *`, `playwright install*`, `python main.py init`,
+`python main.py run --dry-run*`, `python main.py run --company *`, `python main.py run --agent *`,
+`python main.py verify-*`, `python main.py telegram --test`, `python main.py dashboard*`,
+`python main.py stats*`, `python main.py diff`, `python main.py backup`, `python main.py cleanup*`,
+`python main.py list-companies`, `npx *`
 
 Pause for confirmation: `python main.py run` (bare — hits Apify + Claude API, costs money),
 `python main.py run --dashboard`, `systemctl start*`/`restart*` and `systemctl --user
@@ -208,4 +209,4 @@ start*`/`restart*` (this project's real service is a user-level unit, started vi
 2026-07-22 confirmed the old `sudo systemctl *`-only wording left this non-sudo form
 unguarded and let a stray command trigger a real production run)
 
-Hard-denied: `rm -rf *`, `pip install*`, `npm install -g*`, `curl * | *`
+Hard-denied: `rm -rf *`, `pip install*`, `npm install -g*`, `curl * | *`, `wget * | *`
