@@ -2427,7 +2427,7 @@ Merged to `main` via `--no-ff` from `fix/ils-049-ats-priority`.
 
 ### ILS-050 — Reusable ATS-probe CLI tool with human-confirmation step
 
-**Status:** TODO
+**Status:** TODO (implemented on branch, awaiting merge)
 **Priority:** P2 (larger scope than ILS-049, sequenced after it per ADR-001's decision)
 
 **Background:** ADR-001 (Option C, accepted 2026-07-23) — second of two tickets. ILS-047 manually
@@ -2465,6 +2465,47 @@ production run — this is an on-demand tool for now, per ADR-001's Option C (no
 logic touched — it's a read-only reporting tool) but confirm this holds once the actual
 implementation is seen; default to requiring a QA-gate if anything about the final design touches
 write paths unexpectedly, per `CLAUDE.md`'s own default-to-caution rule.
+
+**Developer completion notes (2026-07-23, branch `feat/ils-050-ats-probe-tool`):** Confirmed
+self-verification tier holds — the final design has no DB writes, no dedup/idempotency logic
+touched, config writes are explicitly excluded by design. New `scrapers/ats_probe.py`:
+`generate_slug_variants()` (pure, 5 variants per company) + `probe_greenhouse()`/`probe_lever()`/
+`probe_ashby()` (each with a two-way authenticity check) + `sanity_check_fake_slug_rejected()`
+(one-time-per-run platform sanity check) + `probe_company()` (orchestrates all 3 platforms across
+all variants, returns best hit per platform). CLI: `python main.py probe-ats --company "<name>"` /
+`--all-unconfigured`, output-only, never writes to `config/companies.yaml`.
+
+**Real discovery during implementation, not caught by ILS-047's manual pass:** Ashby's hosted
+page (`jobs.ashbyhq.com/{slug}`) returns HTTP 200 with a generic `<title>Jobs</title>` fallback
+shell for ANY slug, real or fake — confirmed live against a deliberately fake slug. ILS-047 only
+checked Ashby's *API* against a fake slug (which does correctly 404), so this gap wasn't visible
+there. The tool now explicitly detects and rejects this generic-shell response rather than
+mistaking it for a real match — `probe_ashby()` checks for the literal fallback title before
+trusting a page-title cross-check.
+
+Ashby hits are labeled "confirmed, no scraper support yet" — re-confirmed `job_boards_agent.py`
+still has no Ashby scraping (only `_run_greenhouse`/`_run_lever`) before writing that message.
+
+**Re-run against ILS-047's exact 18 no-board companies** (Wix, Fiverr, Imperva, SentinelOne,
+eToro, Varonis, Rapid7, Radware, ironSource, Outbrain, Datorama, BigPanda, Kaltura, Perion, Allot,
+Cellebrite, AudioCodes, Synamedia): all 18 returned "no board found" — exact match to ILS-047's
+manual result, no false negatives introduced by the tool.
+
+28 new tests: `tests/unit/test_ats_probe.py` (slug-variant generation, name-matching, title
+extraction — all pure, no network) + `tests/integration/test_ats_probe_network.py` (respx-mocked
+authenticity checks for all 3 platforms, plus the fake-slug sanity check). Mutation-tested the
+authenticity check itself (the safety-critical logic ADR-001 flags): forced `_name_matches()` to
+always return `True`, confirmed 4 tests failed reproducing the exact false-positive outcome a real
+bug here would cause (e.g. a Greenhouse hit for a mismatched company wrongly marked "confirmed"),
+restored, confirmed green.
+
+Documented in `CLAUDE.md` (Key File Locations table + Approval Rules summary) and added
+`Bash(python main.py probe-ats*)` to `.claude/settings.json`'s allow-list — same category as the
+existing `verify-greenhouse`/`verify-lever` entries (read-only calls to public 3rd-party APIs, no
+config writes). Updated ADR-001's Action Items — all 4 now merged or pending this ticket's review.
+
+Test count 371→399. Full suite: 399 passing. Pushed to `feat/ils-050-ats-probe-tool`, not
+merged — awaiting review. This closes out ADR-001 entirely once it lands.
 
 ---
 
@@ -2520,4 +2561,4 @@ write paths unexpectedly, per `CLAUDE.md`'s own default-to-caution rule.
 | ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
 | ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | DONE |
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
-| ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | TODO |
+| ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | TODO (implemented on branch, awaiting merge) |

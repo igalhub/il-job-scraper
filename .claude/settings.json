@@ -15,6 +15,7 @@
       "Bash(python main.py run --agent *)",
       "Bash(python main.py verify-greenhouse)",
       "Bash(python main.py verify-lever)",
+      "Bash(python main.py probe-ats*)",
       "Bash(python main.py telegram --test)",
       "Bash(python main.py dashboard*)",
       "Bash(python main.py stats*)",
