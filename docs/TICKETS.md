@@ -2077,6 +2077,36 @@ No fix implemented here, per this ticket's investigation-only charter.
 
 ---
 
+### ILS-046 — Add greenhouse_slug: sisense (fix for ILS-045's finding)
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** ILS-045 found Sisense's careers page ships an empty `<div
+id="job-positions-table"></div>`, populated client-side by a Greenhouse embed script — confirmed
+this isn't a render-timing fix (still empty after a 15-second wait, 5x production's) since the
+data isn't in the DOM at fetch time at all. Separately confirmed Sisense runs a real, live
+Greenhouse board: `https://boards-api.greenhouse.io/v1/boards/sisense/jobs` returns real jobs
+(independently re-verified by Cowork directly, 2026-07-23 — currently 10 jobs including "DevOps
+Engineer" and "Senior Full-Stack Engineer (React, Node.js, Angular)", both plausible matches for
+this user's search).
+
+**Fix:** add `greenhouse_slug: sisense` to Sisense's entry in `config/companies.yaml`. Keep
+`scraper: full` as-is — verified precedent: all 5 existing `greenhouse_slug` companies (SimilarWeb,
+Armis, Transmit Security, Lightricks, Innovid) keep `scraper: full` alongside it; the generic
+careers-page path and the Greenhouse path run independently, not one replacing the other. The
+careers-page scrape will keep finding 0 real jobs (same as today), which is harmless — a known
+no-op, not a new cost, consistent with the 5 existing companies.
+
+**Scope:** config-only, one line. No new scraping code.
+
+**Verification tier:** self-verification (config-only, same tier as ILS-041's roster additions) —
+but confirm the Greenhouse slug resolves live before committing, same discipline as every config
+addition this session, and smoke-test via `python main.py run --company "Sisense"` afterward,
+inspecting actual stored rows before declaring done.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2125,3 +2155,4 @@ No fix implemented here, per this ticket's investigation-only charter.
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
 | ILS-044 | Harden shared careers_page extraction strategy | DONE |
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
+| ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | TODO |
