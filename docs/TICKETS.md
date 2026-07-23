@@ -1281,8 +1281,7 @@ it doesn't fix anything that was broken.
 
 ### ILS-038 — Shared placeholder-value detection to harden startup/API-key validation
 
-**Status:** TODO (needs its own plan-gate before implementation — touches startup validation,
-which gates every real scheduled run)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** ILS-036's audit (item 4) found the ILS-033 placeholder-truthiness pattern isn't
@@ -1339,12 +1338,11 @@ Ready for implementation.
       passed the bare truthiness check) — includes updating ILS-036's own
       `test_is_available_true_even_for_known_placeholder_value`, which had deliberately pinned
       the buggy behavior, to assert the fixed behavior instead
-- [ ] Independent QA-gate pass (mutation-tested, real-key-shape adversarial check) — required,
+- [x] Independent QA-gate pass (mutation-tested, real-key-shape adversarial check) — ACCEPT,
       not self-verification, per this ticket's own hard constraint
-- [ ] Merged to `main`
+- [x] Merged to `main`
 
-**Developer implementation status (2026-07-23, on branch `fix/ils-038-placeholder-detection`,
-NOT merged):** `config/validation.py` added with the exact-match helper (4 known placeholder
+**Implementation status (2026-07-23, merged to `main`):** `config/validation.py` added with the exact-match helper (4 known placeholder
 strings, `None`/empty also `True`). All 3 call sites updated: `mcp/firecrawl.py::is_available()`,
 `startup_check.py::_check_env_vars()`, `agents/enrichment_agent.py`'s `ANTHROPIC_API_KEY` check —
 `scrape_url()`'s own separate `FIRECRAWL_API_KEY` check was explicitly left untouched, since it's
@@ -1358,9 +1356,17 @@ trailing inline comment appended, e.g. `"your_key_here   # optional — leave bl
 explicitly in `test_placeholder_with_trailing_comment_not_flagged`. This is the deliberate
 trade-off of the plan-gate's exact-match-only decision (accepting a narrower catch surface in
 exchange for zero false-positive risk on real keys), not an oversight — flagging it so it's not
-mistaken for full closure of ILS-033's exact failure mode. Mutation-testing and adversarial
-real-key-shape review deferred to the explicit QA-gate role-switch per this ticket's hard
-constraint — not self-verified here. Pushed to branch; not merged.
+mistaken for full closure of ILS-033's exact failure mode. **QA-gate (explicit role-switch, ACCEPT):**
+independent full-suite run (358 passing); mutation-tested the helper (forced `is_placeholder_value()`
+to always return `False`, confirmed 5 directly-dependent tests failed with clear messages, restored,
+confirmed green again) — this caught a real test-quality gap in Developer's own
+`test_scoring_skipped_for_placeholder_api_key`, which passed even under the mutation because
+`enrichment_agent.py`'s existing API-error fallback produces the same final score for a real failed
+call as for a properly-skipped one; strengthened to assert `anthropic.AsyncAnthropic` is never
+instantiated, now correctly fails under the same mutation. Adversarial check against realistic
+Apify/Anthropic/Telegram key shapes plus near-miss placeholder variants (case, whitespace, trailing
+comment) — no false positives found. Test count 347→358. Merged to `main` via `--no-ff` from
+`fix/ils-038-placeholder-detection` (`a7dacc4`).
 
 ---
 
@@ -1614,7 +1620,7 @@ Full test suite unaffected (347 passing, no test changes — config-only). Merge
 | ILS-035 | Aqua Security location_raw comes back empty (same root-cause class as ILS-031, different field) | DONE |
 | ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
-| ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
+| ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | DONE |
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
