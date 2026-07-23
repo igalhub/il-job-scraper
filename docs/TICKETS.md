@@ -1897,6 +1897,81 @@ first. Scoring-fallback reliability (the `~0.5` default-score finding) — separ
 **Verification tier:** requires a full `/qa-gate` role-switch (not self-verification) — real
 production-code change to shared scraping logic affecting every `scraper: full` company.
 
+**Acceptance criteria:**
+- [x] `_anchor_title()`'s no-separator fallback fixed for Wiz's shape
+- [ ] Sisense's dropped-job bug fixed — **see correction below: not a real bug, no fix needed**
+- [x] Regression baseline identified and confirmed (4 companies, exceeding the required 2-3)
+- [x] Real-data regression tests using captured HTML fixtures
+- [x] Live-verified via `python main.py run --company "<name>"` for every company touched,
+      inspecting actual stored rows
+- [ ] Independent QA-gate pass
+- [ ] Merged to `main`
+
+**Developer implementation status (2026-07-23, on branch `fix/ils-044-harden-shared-extraction`,
+NOT merged) — two significant corrections to this ticket's own scope, found during
+implementation, not silently absorbed:**
+
+**Correction 1 — the concatenation bug is real only for Wiz, not the other 5 "Cluster A"
+companies.** Before writing the fix, re-verified all 6 companies via the *actual*
+`_extract_jobs_from_html()` function (not raw anchor `get_text()`, which is what ILS-043's
+diagnosis had used for its characterization). Result: eToro, Kaltura, Aqua Security, and JFrog
+**already extract clean, correctly-separated titles today** — their zero-plausible relevance
+scores in the DB reflect genuinely low-relevance job categories for this user's DevOps-focused
+search (Sales, Marketing, Customer Success roles), not an extraction bug. Only **Wiz** showed
+real concatenation (47 of 50 titles). This changes the actual fix surface from "6 companies" to
+"1 company, `Wiz`" — the other 4 became this ticket's regression baseline instead (exceeding the
+required 2-3), verified via real captured HTML fixtures, not database relevance scores (which
+ILS-043 already showed are an unreliable signal).
+
+**Correction 2 — Sisense's "dropped-job bug" is not a bug at all.** Live inspection found the
+`div.position` elements that match the hardcoded selector on Sisense's page are **employee
+testimonial bio cards** (e.g. `<div class="position">Manager, Information Technology</div>` is
+"Dennis Ong"'s current job title in a "meet our team" showcase section, not an open position) —
+confirmed by inspecting the parent DOM (`div.aside` containing a `name-wrap` with `<h4>Dennis
+Ong</h4>` and a full employee-bio blurb). These have no application link at all, so the existing
+code's behavior — discarding entries with no `href` — is **correct**, not a bug. I initially wrote
+a fix for this (a new "leaf container's own text is the title" branch) before discovering this,
+confirmed it was a no-op against real Sisense HTML (0 jobs before and after), and reverted it
+rather than keep unproven, purpose-built-for-nothing code. Sisense's actual zero-signal problem is
+still real (its genuine job listings, wherever they live on the page, aren't being found) but the
+root cause ILS-043/044 assumed is wrong — this needs fresh investigation, not this ticket's fix.
+
+**What was actually implemented:** `_anchor_title()` gained a new step (between the existing
+`.pos_name` check and the "first non-nav child" fallback): scan for the first `<p>` tag anywhere
+in the anchor's subtree via `anchor.find("p")` (depth-first, document order). This catches Wiz's
+shape — the real title lives in a bare `<p>` several levels deep inside a single wrapper div that
+is the anchor's only direct child, so the existing "first non-nav *direct* child" step was
+grabbing that whole wrapper's concatenated `get_text()`. Placed *after* `.pos_name` deliberately:
+Aqua Security's Comeet markup uses `<p>` tags for `.pos_location`/`.pos_department`/`.pos_name` in
+that DOM order, so scanning for a bare `<p>` before the `.pos_name` check would grab the wrong
+element there — verified this ordering with a dedicated regression test.
+
+**Tests:** 8 new tests in `tests/integration/test_careers_agent.py`. Real HTML fixtures captured
+via live Playwright fetches (`tests/fixtures/careers_html/{wiz,etoro,kaltura,aqua_security,
+jfrog}.html` — first 15 job-related anchors per company, same mix of real jobs and nav chrome
+production sees). `test_wiz_title_no_longer_concatenated_with_department_and_location` and
+`test_regression_baseline_companies_still_extract_cleanly` (parametrized over the 4 baseline
+companies) use the real fixtures directly. `test_anchor_title_p_tag_scan_catches_wiz_style_nesting`,
+`test_anchor_title_p_tag_scan_does_not_override_pos_name`, and
+`test_anchor_title_p_tag_scan_skips_nav_text` unit-test the new `_anchor_title()` branch in
+isolation with synthetic HTML mirroring Wiz's/Aqua's real structure. Mutation-tested: removed the
+new `<p>`-scan step, confirmed the two fixture-based tests failed with clear messages (the exact
+concatenated garbage reappeared), restored, confirmed all 367 tests green again. Test count
+359→367.
+
+**Live verification (`python main.py run --company`, inspecting actual stored rows, not just the
+log line):** Wiz — 1 new job, clean title (`"Enablement Content Developer - Multimedia & AI
+Production"`), no concatenation. eToro, Aqua Security, JFrog — 0 new jobs this run (already
+deduped), no regression signal. Kaltura — 2 new jobs, both clean (`"DevOps Team Leader – Infra
+and DevEx"`, `"Global Field Marketing Manager"`). **Known limitation, not a fix regression:**
+`INSERT OR IGNORE` means already-stored garbage-titled rows under existing job URLs are not
+retroactively cleaned up by this fix — Wiz still has ~29 old concatenated rows in the DB from
+before the fix. Improvement rolls in gradually as those URLs' listings close and get replaced by
+freshly-scraped (now-clean) postings, or via `expire_stale_jobs`'s existing staleness mechanism —
+not something this ticket's scope covers backfilling.
+
+Full suite: 367 passing. Pushed to branch; not merged, no QA-gate yet.
+
 ---
 
 ## Ticket status

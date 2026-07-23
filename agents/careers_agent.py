@@ -66,9 +66,21 @@ def _anchor_title(anchor) -> str:
        order as siblings, with no heading tags at all. This is intentionally narrow —
        ILS-031 found eToro uses a different, unrelated Comeet embed mechanism with no
        `.pos_name` equivalent, so this is not a generic "Comeet fix."
-    3. First non-nav child element with text > 3 chars — usually the title on pages
+    3. First `<p>` tag anywhere in the anchor's subtree (ILS-044, e.g. Wiz) — some pages
+       nest the title several levels deep in a bare `<p>` with no semantic class, inside
+       a single large wrapper div that is itself the anchor's only real direct child.
+       Step 4 below only looks at *direct* children, and `get_text()`'s recursion
+       concatenates title+department+location together when the title isn't a direct
+       child itself. `anchor.find("p")` does a depth-first, document-order search, so it
+       finds the title's `<p>` correctly as long as it appears before any
+       department/location `<p>` in source order — confirmed via a live Playwright fetch
+       during ILS-044's investigation that this holds for Wiz's grid layout. Placed after
+       `.pos_name` deliberately: Aqua Security's Comeet markup uses `<p>` tags for
+       location/department too, in `.pos_location`/`.pos_department`/`.pos_name` order,
+       so a `<p>` scan run *before* the `.pos_name` check would grab the wrong element.
+    4. First non-nav child element with text > 3 chars — usually the title on pages
        where it's listed before department/location.
-    4. Last resort: full anchor text — still filtered by _MAX_TITLE_LEN downstream.
+    5. Last resort: full anchor text — still filtered by _MAX_TITLE_LEN downstream.
 
     The > 3 threshold (not > 2) matters: > 2 let location spans like "Tel Aviv"
     through as titles. 3-char real titles (CEO, SRE, CTO) are rare and low-value
@@ -85,6 +97,11 @@ def _anchor_title(anchor) -> str:
     if pos_name_el:
         text = pos_name_el.get_text(strip=True)
         if len(text) > 3:
+            return text
+    p_el = anchor.find("p")
+    if p_el:
+        text = p_el.get_text(strip=True)
+        if len(text) > 3 and not _is_nav_text(text):
             return text
     for child in anchor.children:
         text = child.get_text(strip=True) if hasattr(child, "get_text") else str(child).strip()

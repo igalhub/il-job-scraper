@@ -366,3 +366,115 @@ async def test_dry_run_skips_increment_company_failures(monkeypatch: pytest.Monk
         )
     assert jobs == []
     mock_inc.assert_not_called()
+
+
+# ── ILS-044: _anchor_title()'s <p>-tag scan (Wiz-style deeply-nested titles) ──
+# Real HTML fixtures captured via live Playwright fetches during ILS-043/044's
+# investigation (tests/fixtures/careers_html/*.html) — first 15 job-related
+# anchors from each company's actual careers page, same mix of real jobs and
+# nav chrome production sees.
+
+_CAREERS_FIXTURES = Path(__file__).parent.parent / "fixtures" / "careers_html"
+
+
+def _load_fixture(slug: str) -> str:
+    return (_CAREERS_FIXTURES / f"{slug}.html").read_text()
+
+
+def test_wiz_title_no_longer_concatenated_with_department_and_location() -> None:
+    """ILS-044 regression: before the fix, Wiz's titles came out as
+    'Account Executive, Federal CivilianSales/Field SalesWashington, D.C.' —
+    title, department, and location smashed together with no separator, because
+    the real title <p> tag is nested inside a single wrapper div that is the
+    anchor's only direct child (get_text() on that wrapper recurses through
+    everything). Confirmed live during ILS-044: the fix must extract just the
+    clean title."""
+    html = _load_fixture("wiz")
+    jobs = _extract_jobs_from_html(html, "Wiz", "https://www.wiz.io/careers")
+    titles = [j.title for j in jobs]
+    assert "Account Executive, Federal Civilian" in titles
+    assert not any("Sales/Field Sales" in t for t in titles), \
+        f"found a still-concatenated title: {titles}"
+    assert not any(len(t) > 60 for t in titles), \
+        f"a title over 60 chars suggests concatenation survived: {titles}"
+
+
+def test_anchor_title_p_tag_scan_catches_wiz_style_nesting() -> None:
+    """Direct unit test of the new <p>-tag branch in _anchor_title(), isolated
+    from the full extraction pipeline — mirrors Wiz's real structure (title in
+    a bare <p> with no semantic class, nested inside a single wrapper div)."""
+    soup = BeautifulSoup(
+        """<a href="/careers/job/1">
+             <div class="decorative"></div>
+             <div class="wrapper">
+               <div class="title-col"><p class="text-primary-blue">Backend Engineer</p></div>
+               <div class="dept-col"><p>Engineering</p><p>Engineering</p></div>
+               <div class="loc-col"><p>Tel Aviv</p></div>
+             </div>
+           </a>""",
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Backend Engineer"
+
+
+def test_anchor_title_p_tag_scan_does_not_override_pos_name() -> None:
+    """Regression guard: Aqua Security's Comeet markup uses <p> tags for
+    .pos_location/.pos_department/.pos_name, in that DOM order. If the new
+    <p>-tag scan ran before the .pos_name check, it would incorrectly grab
+    .pos_location's <p> (location) instead of .pos_name's <p> (title). The
+    .pos_name check must still win."""
+    soup = BeautifulSoup(
+        """<a href="/jobs/1">
+             <p class="pos_location">Ramat-Gan, Israel</p>
+             <p class="pos_department">Engineering</p>
+             <p class="pos_name">Senior Security Researcher</p>
+           </a>""",
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Senior Security Researcher"
+
+
+def test_anchor_title_p_tag_scan_skips_nav_text() -> None:
+    """A <p> tag containing nav chrome ("Apply Now") must not be returned as
+    the title — the new branch respects _is_nav_text() same as the existing
+    child-scan branch."""
+    soup = BeautifulSoup(
+        '<a href="/jobs/1"><p>Apply Now</p><p>Cloud Support Engineer</p></a>',
+        "lxml",
+    )
+    anchor = soup.find("a")
+    assert _anchor_title(anchor) == "Cloud Support Engineer"
+
+
+@pytest.mark.parametrize(
+    "slug,base_url,expected_clean_title",
+    [
+        ("etoro", "https://www.etoro.com/careers", "Account Manager French Desk"),
+        ("kaltura", "https://corp.kaltura.com/company/careers", "Account Executive – Media and Telco"),
+        ("aqua_security", "https://www.aquasec.com/about/careers", "Principal Product Manager"),
+        ("jfrog", "https://jfrog.com/careers", "See Open Positions"),
+    ],
+)
+def test_regression_baseline_companies_still_extract_cleanly(
+    slug: str, base_url: str, expected_clean_title: str
+) -> None:
+    """ILS-044 regression baseline: eToro, Kaltura, and Aqua Security were directly
+    verified during ILS-044's investigation to already extract clean, correctly
+    separated titles via the *real* extraction function (their zero-plausible
+    relevance scores in the DB reflect genuinely low-relevance job categories for
+    this user's DevOps-focused search, not a scraping bug) — the new <p>-tag scan
+    must not regress them. JFrog's fixture only contains nav/country-category
+    anchors in this snippet (its real job listings are further down the page than
+    the first 15 anchors captured), so its assertion is intentionally weaker —
+    it just confirms extraction still runs without error and returns the expected
+    known-good top entry, not that JFrog's whole page is bug-free (see ILS-043's
+    Cluster-B classification for JFrog, which is unresolved and out of this
+    ticket's scope)."""
+    html = _load_fixture(slug)
+    jobs = _extract_jobs_from_html(html, slug, base_url)
+    titles = [j.title for j in jobs]
+    assert expected_clean_title in titles, f"{slug}: {titles}"
+    assert not any(len(t) > 80 for t in titles), \
+        f"{slug}: a title over 80 chars suggests a concatenation regression: {titles}"
