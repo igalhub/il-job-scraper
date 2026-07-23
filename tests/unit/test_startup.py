@@ -34,6 +34,15 @@ def test_missing_telegram_token_exits_with_message(monkeypatch: pytest.MonkeyPat
     assert "MISSING" in results["Env: TELEGRAM_BOT_TOKEN"][1]
 
 
+def test_placeholder_apify_token_flagged_as_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS-038: an unedited .env.example placeholder now fails _check_env_vars the same way
+    an unset var does, instead of passing the old bare truthiness check as "present"."""
+    monkeypatch.setenv("APIFY_TOKEN", "your_token_here")
+    results = {name: (ok, msg) for name, ok, msg in _check_env_vars()}
+    assert results["Env: APIFY_TOKEN"][0] is False
+    assert "MISSING" in results["Env: APIFY_TOKEN"][1]
+
+
 @pytest.mark.asyncio
 async def test_db_write_check_passes(monkeypatch: pytest.MonkeyPatch, valid_settings: dict) -> None:
     """verify_db_write returning True → run_startup_checks returns True (no DB failure)."""

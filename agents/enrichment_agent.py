@@ -12,6 +12,7 @@ from pathlib import Path
 from thefuzz import fuzz
 
 from config.loader import load_roles, load_settings
+from config.validation import is_placeholder_value
 from storage.db import DB_PATH, expire_stale_jobs, get_company_id, get_existing_relevance_scores, upsert_job
 from storage.models import JobPosting
 
@@ -261,7 +262,7 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
         return jobs
 
     api_key = os.getenv("ANTHROPIC_API_KEY")
-    if not api_key:
+    if is_placeholder_value(api_key):
         logger.warning("[enrichment] ANTHROPIC_API_KEY not set — using default scores")
         return jobs
 

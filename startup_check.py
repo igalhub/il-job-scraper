@@ -5,6 +5,7 @@ import sys
 
 import httpx
 
+from config.validation import is_placeholder_value
 from storage.db import init_db, verify_db_write
 
 logger = logging.getLogger(__name__)
@@ -186,7 +187,7 @@ def _check_env_vars() -> list[tuple[str, bool, str]]:
     results = []
     for var in REQUIRED_ENV_VARS:
         value = os.getenv(var)
-        if value:
+        if not is_placeholder_value(value):
             results.append((f"Env: {var}", True, "present"))
         else:
             results.append((f"Env: {var}", False, "MISSING — add to .env"))

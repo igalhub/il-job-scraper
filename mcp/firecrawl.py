@@ -3,6 +3,8 @@ import os
 
 import httpx
 
+from config.validation import is_placeholder_value
+
 logger = logging.getLogger(__name__)
 
 FIRECRAWL_API_URL = "https://api.firecrawl.dev/v1/scrape"
@@ -13,7 +15,7 @@ class FirecrawlError(Exception):
 
 
 def is_available() -> bool:
-    return bool(os.getenv("FIRECRAWL_API_KEY"))
+    return not is_placeholder_value(os.getenv("FIRECRAWL_API_KEY"))
 
 
 async def scrape_url(url: str, timeout: int = 30) -> str:

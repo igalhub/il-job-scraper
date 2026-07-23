@@ -73,12 +73,10 @@ def test_is_available_true_when_key_set(monkeypatch: pytest.MonkeyPatch) -> None
     assert is_available() is True
 
 
-def test_is_available_true_even_for_known_placeholder_value(monkeypatch: pytest.MonkeyPatch) -> None:
-    """ILS-036 audit finding: is_available() only checks truthiness (bool(os.getenv(...))),
-    so an unedited .env.example placeholder still reads as "configured" — the exact shape
-    of the ILS-033 root cause. This is a known, accepted gap pending a decision on a shared
-    placeholder-detection helper (see ILS-036's Background item 4) — this test pins the
-    current behavior explicitly so a future fix is a deliberate, visible diff here, not a
-    silent behavior change slipping through unnoticed."""
+def test_is_available_false_for_known_placeholder_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS-038: is_available() now routes through config.validation.is_placeholder_value(),
+    so an unedited .env.example placeholder is correctly detected as "not configured" — closing
+    the exact gap ILS-036 pinned as a known, accepted issue at the time (this test previously
+    asserted the buggy True behavior deliberately, to force a visible diff here once fixed)."""
     monkeypatch.setenv("FIRECRAWL_API_KEY", "your_key_here")
-    assert is_available() is True
+    assert is_available() is False

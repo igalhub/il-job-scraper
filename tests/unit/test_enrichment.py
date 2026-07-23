@@ -361,6 +361,17 @@ async def test_scoring_skipped_when_no_api_key_returns_unchanged(monkeypatch: py
     assert result[0].relevance_score == 0.5
 
 
+@pytest.mark.asyncio
+async def test_scoring_skipped_for_placeholder_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS-038: an unedited .env.example placeholder for ANTHROPIC_API_KEY is now treated the
+    same as an unset key — scoring is skipped rather than attempting a real API call that would
+    fail with a 401."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "your_key_here")
+    job = make_job(relevance_score=0.5)
+    result = await score_jobs([job])
+    assert result[0].relevance_score == 0.5
+
+
 # ── ILS-014: score-gating (only new jobs scored) ─────────────────────────
 
 @pytest.mark.asyncio
