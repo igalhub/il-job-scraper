@@ -1582,7 +1582,7 @@ Full test suite unaffected (347 passing, no test changes — config-only). Merge
 
 ### ILS-042 — `--company`-scoped runs unconditionally send a full production Telegram digest
 
-**Status:** TODO (implemented on branch, awaiting merge)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** surfaced 2026-07-23 when igalhub received 7 near-identical "Run complete" Telegram
@@ -1636,16 +1636,16 @@ mutation-testing rigor.
 - [x] Mutation-tested: guard reverted, new test failed with a clear assertion, restored, full
       suite green again
 - [x] Full suite passes (358→359)
-- [ ] Merged to `main`
+- [x] Merged to `main`
 
-**Developer implementation status (2026-07-23, on branch
-`fix/ils-042-suppress-digest-for-company-runs`, NOT merged):** one-line condition change in
+**Implementation status (2026-07-23, merged to `main`):** one-line condition change in
 `agents/orchestrator.py::run()` — `if run_status == "success" and not single_company:`. One new
 integration test in `tests/integration/test_orchestrator.py`. Mutation-tested: reverted the guard
 to the unconditional version, confirmed the new test failed with a clear message (`digests_sent`
 non-empty when it should be `[]`), restored, confirmed 359 passing again. Self-verification tier
 per this ticket's own scope (control-flow fix, no DB write-path change), held to full
-mutation-testing rigor as required. Pushed to branch; not merged.
+mutation-testing rigor as required. Merged to `main` via `--no-ff` from
+`fix/ils-042-suppress-digest-for-company-runs` (`07dbd9d`).
 
 ---
 
@@ -1693,4 +1693,4 @@ mutation-testing rigor as required. Pushed to branch; not merged.
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
-| ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | TODO |
+| ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
