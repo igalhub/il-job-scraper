@@ -2398,6 +2398,23 @@ self-verify only.
 
 **Verification tier:** full `/qa-gate` required (dedup/idempotency logic).
 
+**Developer completion notes (2026-07-23, branch `fix/ils-049-ats-priority`):** Confirmed
+`SOURCE_PRIORITY` lives in `agents/enrichment_agent.py`, used at both `deduplicate()` comparison
+sites (exact-URL conflict and fuzzy title+company match) — ILS-040's reference was accurate.
+Added `ATS_SOURCE_PRIORITY` (`linkedin > greenhouse > lever > careers_page`) plus
+`_ats_configured_companies()` (reads `config/companies.yaml` directly) and `_source_priority()`,
+which picks the ATS table per-job only when that job's `company_name` has a configured
+`greenhouse_slug`/`lever_slug`, else falls back to the legacy table — so companies with no ATS
+slug are structurally unaffected, not just believed to be. 4 new tests in
+`tests/unit/test_enrichment.py`: Taboola (`greenhouse_slug`) and Cloudinary (`lever_slug`) — both
+real, already-configured companies (ILS-048), so the test exercises the actual config lookup, not
+a mock — confirm ATS wins over `careers_page`; a non-ATS company ("Acme") confirms the legacy
+order holds; linkedin confirmed still top-priority regardless of ATS config. Mutation-tested:
+reverted `_source_priority()` to always use the legacy table, confirmed both new ATS-priority
+tests failed reproducing the exact old (wrong) `careers_page`-wins outcome, restored, confirmed
+green. Test count 367→371. Full suite: 371 passing. Pushed to `fix/ils-049-ats-priority`, not
+merged — awaiting QA-gate then review.
+
 ---
 
 ### ILS-050 — Reusable ATS-probe CLI tool with human-confirmation step
