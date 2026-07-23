@@ -1989,6 +1989,94 @@ matches are employee-testimonial bio cards, not job postings).
 
 ---
 
+### ILS-045 — Investigate Sisense's real zero-signal problem (fresh cause unknown)
+
+**Status:** DONE (investigation only, as originally scoped — no code changes; recommended fix
+ticket not yet opened)
+**Priority:** P2
+
+**Background:** ILS-043 originally diagnosed Sisense's 100%-garbage `careers_page` output as a
+title-extraction gap (`div.position` elements with no nested heading being silently dropped).
+ILS-044 disproved this during implementation: those `div.position` elements are employee
+testimonial bio cards ("meet our team" showcase, e.g. `<div class="position">Manager, Information
+Technology</div>` is "Dennis Ong"'s job title in his bio, not an open position) — they have no
+application link at all, and the existing code correctly discards entries with no `href`. That
+part of the code is not a bug.
+
+This means Sisense's real problem is still open and unexplained: its actual job listings — wherever
+they live on the page — are not being found by the current extraction at all. Every stored
+`careers_page` row for Sisense to date is nav chrome (`"View all open roles"`, `"Career"`,
+`"Customer care"`, `"People"`).
+
+**Scope — investigation only, same charter as ILS-024/043 (no fix here):**
+1. Live-inspect Sisense's actual careers page (Playwright) to find where its real job listings
+   actually live in the DOM — a different container/selector than `div.position` entirely, a
+   client-side-rendered list requiring a longer wait (Cluster-B-style, per ILS-043), an iframe
+   embed, pagination, or something not yet considered.
+2. Confirm whether `job_containers`' hardcoded selector list matches *anything* real on the page,
+   or whether it's matching only the testimonial cards and nothing else — i.e. is this closer to
+   Cluster A (real anchors present, wrong ones picked) or Cluster B (real data not in the DOM at
+   fetch time)?
+3. If a render-timing race is the cause (ILS-043's original theory for the *specific* garbage-only
+   run, separate from the testimonial-card question) — test with a longer wait or
+   `wait_for_selector` against whatever the real job-listing container turns out to be, and report
+   whether that resolves it.
+4. Do NOT implement a fix — diagnosis and a recommended approach only, for igalhub's decision, same
+   as every prior investigation ticket this session.
+
+**Verification tier:** N/A — investigation only, no code change.
+
+**Investigated (2026-07-23) — live-verified via Playwright, same discipline as
+ILS-024/031/035/043/044. Found the exact real cause, not a render-timing race as ILS-043
+originally theorized.**
+
+**Sisense's real job listings are loaded via a Greenhouse embed script, into an empty container
+the page ships with no server-rendered content at all.** Direct inspection found:
+- A same-page anchor `<a href="#job-positions-table">View all open roles</a>` pointing to
+  `<div id="job-positions-table"></div>` — this div is **completely empty** in every HTML fetch,
+  confirmed across multiple attempts (not a one-off render-timing miss).
+- A `<script src="https://boards.greenhouse.io/embed/job_board/js?for=sisense">` tag populates
+  this div client-side. Sisense runs a real Greenhouse board (`for=sisense`), not a custom
+  in-house listing system.
+- Tested whether a longer wait resolves it (this ticket's scope item 3): waited up to 15 seconds
+  (5x production's fixed 3-second wait) with `page.wait_for_selector("#job-positions-table a")` —
+  **timed out**, div still empty. This rules out "just wait longer" as a fix — the embed likely
+  needs a viewport-visibility trigger, cookie-consent interaction, or something else headless
+  Playwright doesn't satisfy by default, not just more elapsed time.
+- Confirmed the hardcoded `job_containers` selector (`div.position` among others) matches only
+  the 3 employee-testimonial cards ILS-044 already identified — it never matches anything related
+  to the real Greenhouse-embedded listings, since those load into a generic empty div with no
+  matching class at fetch time. This is **Cluster-B-shaped** per ILS-043's classification (real
+  data not in the DOM at fetch time) — not a selector-matching problem like Cluster A, and not
+  simply a timing race as originally theorized for the specific garbage-only production run.
+
+**A much more reliable fix exists than waiting for the client-side embed to render:** since
+Sisense runs a real Greenhouse board, its jobs are directly queryable via Greenhouse's public API
+— confirmed live: `https://boards-api.greenhouse.io/v1/boards/sisense/jobs` returns `200 OK` with
+5 clean, well-structured real jobs (e.g. `"Technical Account Manager"` in `"Tel Aviv-Yafo, Gush
+Dan, Israel"`, `"Product Marketing Manager"` in `"Tel Aviv-Yafo"`), each with a real
+`absolute_url`. This is the exact same mechanism already configured for 5 other companies via
+`greenhouse_slug` in `config/companies.yaml` (SimilarWeb, Armis, Transmit Security, Lightricks,
+Innovid) — `agents/job_boards_agent.py` already calls `scrapers/greenhouse.py::scrape()` for any
+company with this field set, entirely bypassing the fragile client-side-JS-rendering path that
+`careers_agent.py`'s generic strategy depends on.
+
+**Recommended fix approach, for igalhub's decision:** add `greenhouse_slug: sisense` to Sisense's
+entry in `config/companies.yaml` — a one-line config change using an already-built, already-tested
+mechanism, not new scraping code. This is a fundamentally different (and much simpler) fix than
+anything ILS-044 built, since it sidesteps the client-side-rendering problem entirely rather than
+trying to solve it. **Checked precedent directly:** all 5 existing `greenhouse_slug` companies
+(SimilarWeb, Armis, Transmit Security, Lightricks, Innovid) keep `scraper: full` alongside it, not
+`linkedin_only` — the established pattern runs both paths, not one replacing the other. Recommend
+following the same precedent for Sisense: add `greenhouse_slug: sisense`, leave `scraper: full`
+as-is. The generic careers-page scrape will keep finding 0 real jobs there (same as today, just no
+active bug), consistent with how the 5 existing companies already run — a harmless no-op path,
+not a new cost.
+
+No fix implemented here, per this ticket's investigation-only charter.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2036,3 +2124,4 @@ matches are employee-testimonial bio cards, not job postings).
 | ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
 | ILS-044 | Harden shared careers_page extraction strategy | DONE |
+| ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
