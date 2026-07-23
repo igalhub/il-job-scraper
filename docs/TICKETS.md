@@ -2511,6 +2511,50 @@ triggered the whole investigation).
 
 ---
 
+### ILS-051 — Investigate scoring-fallback reliability (the `~0.5` default-score finding)
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** ILS-043's investigation found `relevance_score` isn't a reliable signal of "real
+job vs. garbage title" on its own — several nav-chrome rows (e.g. Outbrain's, some of Taboola's
+pre-ILS-044) scored exactly `0.50`, not a genuine low score, consistent with
+`agents/enrichment_agent.py`'s documented fallback behavior (ILS-037 tested and confirmed this by
+design): `score_jobs()` defaults a job to `0.5` when its `job_id` is missing from Claude's response
+(`score_map.get(str(idx), 0.5)`, line ~312) or when the whole batch's API call/parse fails (line
+~317/323). Both cases mean `0.5` can represent "we don't actually know," not "Claude judged this
+a partial match" — but nothing downstream (the digest's job counts, `diff`, `dashboard`'s
+`--score-min` filter) currently distinguishes the two.
+
+**Why this matters:** this was the direct cause of igalhub's original "I don't see real positions"
+confusion this session — some of what looked like plausible signal in the DB was actually
+undifferentiated fallback noise, not real Claude judgment, and this ticket's own predecessor
+investigations (ILS-043/047) had to work around it by checking title content directly rather than
+trusting scores. Left unaddressed, every future investigation into "is this company's data good"
+hits the same confound.
+
+**Scope — investigation first, per this session's established pattern:**
+1. Quantify how often the fallback actually fires in practice — check the real DB for jobs sitting
+   at exactly `0.5` and cross-reference with log evidence (does `enrichment.log` or equivalent
+   record when a `job_id` was missing or a batch failed?) to distinguish genuine fallback events
+   from jobs Claude may have coincidentally scored `0.5` on its own.
+2. Determine whether the two fallback cases (missing `job_id` vs. full API/parse failure) should
+   be handled differently — e.g. a missing single `job_id` within an otherwise-successful batch is
+   a different failure mode than a whole batch failing, and may deserve different treatment (retry
+   vs. flag vs. accept).
+3. Assess options for igalhub's decision: (a) mark fallback-scored jobs distinctly in the DB (e.g. a
+   `score_is_fallback` flag) so downstream consumers (digest, `diff`, `dashboard`) can exclude or
+   visually distinguish them rather than silently blending them with genuine scores; (b) retry
+   failed/missing jobs once before falling back, rather than accepting `0.5` immediately; (c) leave
+   as-is if quantification in step 1 shows this fires rarely enough not to matter in practice.
+4. Do NOT implement a fix here — diagnosis and options only, matching this session's investigation-
+   then-decision pattern (ILS-024→031, ILS-043→044, ILS-045→046, ILS-047→048/049/050).
+
+**Not in scope:** any change to the scoring model itself (Haiku vs. Sonnet — already tracked
+separately via the scheduled 2026-08-22 review) or the scoring prompt/criteria.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2564,3 +2608,4 @@ triggered the whole investigation).
 | ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | DONE |
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
 | ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | DONE |
+| ILS-051 | Investigate scoring-fallback reliability (the ~0.5 default-score finding) | TODO |
