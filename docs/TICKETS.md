@@ -2277,7 +2277,7 @@ No fix implemented here, per this ticket's investigation-only charter.
 
 ### ILS-048 — Backfill 12 confirmed ATS slugs found by ILS-047
 
-**Status:** TODO (implemented on branch, awaiting merge)
+**Status:** DONE
 **Priority:** P1
 
 **Background:** ILS-047 live-verified (two ways per hit — `company_name` field cross-check plus a
@@ -2355,8 +2355,8 @@ by ILS-047 but have no scraper support — no config field added for them, since
 has nothing that would read it. Candidate for a future Ashby-scraper ticket.
 
 Config-only, self-verification tier (per `CLAUDE.md` scoped rules, same tier as ILS-041/046). Full
-suite run: 367 passed, unaffected (no test changes — config-only). Pushed to
-`fix/ils-048-backfill-ats-slugs`, not merged — awaiting review.
+suite run: 367 passed, unaffected (no test changes — config-only). Merged to `main` via `--no-ff`
+from `fix/ils-048-backfill-ats-slugs`.
 
 ---
 
@@ -2493,6 +2493,6 @@ write paths unexpectedly, per `CLAUDE.md`'s own default-to-caution rule.
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
 | ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | DONE |
 | ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
-| ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | TODO (implemented on branch, awaiting merge) |
+| ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | DONE |
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | TODO |
 | ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | TODO |
