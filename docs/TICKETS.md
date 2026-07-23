@@ -1845,7 +1845,7 @@ ticket(s) igalhub opens for the actual fix.
 
 ### ILS-044 — Harden shared careers_page extraction strategy (Cluster A + Sisense + empty location_raw)
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P1
 
 **Background:** ILS-043's investigation (live-verified) found one shared root cause hitting Wiz,
@@ -1899,16 +1899,18 @@ production-code change to shared scraping logic affecting every `scraper: full` 
 
 **Acceptance criteria:**
 - [x] `_anchor_title()`'s no-separator fallback fixed for Wiz's shape
-- [ ] Sisense's dropped-job bug fixed — **see correction below: not a real bug, no fix needed**
+- [x] Sisense's dropped-job bug — **correctly identified as not a real bug, no fix needed** (see
+      correction below); a fix was written, confirmed to be a no-op against real HTML, and
+      reverted rather than kept as unproven dead code
 - [x] Regression baseline identified and confirmed (4 companies, exceeding the required 2-3)
 - [x] Real-data regression tests using captured HTML fixtures
 - [x] Live-verified via `python main.py run --company "<name>"` for every company touched,
       inspecting actual stored rows
-- [ ] Independent QA-gate pass
-- [ ] Merged to `main`
+- [x] Independent QA-gate pass — ACCEPT (independent mutation test, adversarial ordering check)
+- [x] Merged to `main`
 
-**Developer implementation status (2026-07-23, on branch `fix/ils-044-harden-shared-extraction`,
-NOT merged) — two significant corrections to this ticket's own scope, found during
+**Implementation status (2026-07-23, merged to `main`) — two significant corrections to this
+ticket's own scope, found during
 implementation, not silently absorbed:**
 
 **Correction 1 — the concatenation bug is real only for Wiz, not the other 5 "Cluster A"
@@ -1970,7 +1972,20 @@ before the fix. Improvement rolls in gradually as those URLs' listings close and
 freshly-scraped (now-clean) postings, or via `expire_stale_jobs`'s existing staleness mechanism —
 not something this ticket's scope covers backfilling.
 
-Full suite: 367 passing. Pushed to branch; not merged, no QA-gate yet.
+Full suite: 367 passing. **QA-gate (explicit role-switch, ACCEPT):** independent full-suite run
+(367 passing); independent mutation test (neutered the `<p>`-scan differently than Dev's own
+test — forced `p_el = None` rather than deleting the block — confirmed the same 2 tests failed
+clearly, restored, confirmed green); confirmed the regression-baseline companies unaffected;
+adversarial check found a real but pre-existing class of risk (a badge/department `<p>` appearing
+before the title `<p>` in document order would be mismatched on some future company's markup —
+same risk profile the existing "first non-nav child" step already carries, not a new category of
+risk, and doesn't affect any of the 5 companies actually verified). No REJECT items. Merged to
+`main` via `--no-ff` from `fix/ils-044-harden-shared-extraction` (`8e9a383`).
+
+**Follow-up flagged, not opened here:** Sisense's real zero-signal problem is still unsolved —
+its genuine job listings, wherever they live on the page, still aren't being found. Needs its own
+fresh investigation now that this ticket ruled out the originally-assumed cause (the `div.position`
+matches are employee-testimonial bio cards, not job postings).
 
 ---
 
@@ -2020,4 +2035,4 @@ Full suite: 367 passing. Pushed to branch; not merged, no QA-gate yet.
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
 | ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
-| ILS-044 | Harden shared careers_page extraction strategy | TODO |
+| ILS-044 | Harden shared careers_page extraction strategy | DONE |
