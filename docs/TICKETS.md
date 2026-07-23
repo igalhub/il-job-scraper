@@ -2275,6 +2275,52 @@ No fix implemented here, per this ticket's investigation-only charter.
 
 ---
 
+### ILS-048 — Backfill 12 confirmed ATS slugs found by ILS-047
+
+**Status:** TODO
+**Priority:** P1
+
+**Background:** ILS-047 live-verified (two ways per hit — `company_name` field cross-check plus a
+fake-slug-404 sanity check) that these 12 companies have a real, confirmed ATS board:
+
+| Company | Platform | Slug |
+|---|---|---|
+| Payoneer | Greenhouse | `payoneer` |
+| Cato Networks | Greenhouse | `catonetworks` |
+| Taboola | Greenhouse | `taboola` |
+| WalkMe | Lever | `walkme` |
+| AppsFlyer | Greenhouse | `appsflyer` |
+| JFrog | Greenhouse | `jfrog` |
+| Cloudinary | Lever | `cloudinary` |
+| Redis Labs | Ashby | `redis` |
+| LivePerson | Greenhouse | `liveperson` |
+| monday.com | Ashby | `monday.com` |
+| Wiz | Ashby | `wiz` |
+| Snyk | Ashby | `snyk` |
+
+**Note:** `job_boards_agent.py` currently only implements Greenhouse and Lever scraping — Ashby is
+not yet a supported source. The 4 Ashby hits (Redis Labs, monday.com, Wiz, Snyk) cannot be
+backfilled as a working data source the same way the other 8 can; confirm current source support
+before implementing (don't assume — verify against `job_boards_agent.py`/`scrapers/` directly).
+
+**Fix:** add the relevant `greenhouse_slug`/`lever_slug` field to each of the 8
+Greenhouse/Lever-confirmed companies' entries in `config/companies.yaml`, keeping `scraper: full`
+as-is (established precedent from ILS-046 and the 6 pre-existing entries). For the 4 Ashby-only
+hits, do not add a slug field that nothing reads — instead flag them explicitly in this ticket's
+own completion notes as "confirmed real board, no scraper support yet" so the information isn't
+lost, and note it as a candidate for a future Ashby-scraper ticket if igalhub wants it.
+
+**Scope:** config-only for the 8 Greenhouse/Lever companies. No new scraping code.
+
+**Verification tier:** self-verification (config-only, same tier as ILS-041/046) — but remember
+the ILS-046 finding: `python main.py run --company "<name>"` does NOT exercise the Greenhouse/Lever
+path (`orchestrator.py`'s boards branch gates on `if not single_company`) — use `scrapers/
+greenhouse.py::scrape()` / `scrapers/lever.py::scrape()` directly, or `--agent boards` without
+`--company`, to actually verify each addition, per the CLAUDE.md note just added for this exact
+gap.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2325,3 +2371,4 @@ No fix implemented here, per this ticket's investigation-only charter.
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
 | ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | DONE |
 | ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
+| ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | TODO |
