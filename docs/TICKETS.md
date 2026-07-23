@@ -1451,7 +1451,7 @@ not rewritten.
 
 ### ILS-041 — Expand company roster: add 8 Israeli unicorns not currently tracked
 
-**Status:** TODO (implemented on branch, awaiting merge)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** roster was fixed at 42 companies. igalhub asked to enlarge it with real, current,
@@ -1503,9 +1503,9 @@ every new company smoke-tested via `--company`, not just added on the strength o
 - [x] All 8 smoke-tested via `python main.py run --company "<name>"`, with actual stored row
       content inspected (not just the summary log line) before declaring any entry good
 - [x] Entries that failed verification flagged rather than silently added
-- [ ] Merged to `main`
+- [x] Merged to `main`
 
-**Implementation status (2026-07-23, on branch `feature/ils-041-expand-roster`, NOT merged):**
+**Implementation status (2026-07-23, merged to `main`):**
 all 8 companies added to `config/companies.yaml`. **Finding: all 8 failed `scraper: full`
 verification** — every one's careers-page scrape returned nav/filter-menu chrome as fake job
 titles (`"Careers"`, `"VIEW OPEN POSITIONS"`, `"MORE INFO"`, `"submit your cv"`, and for Earnix,
@@ -1520,9 +1520,10 @@ unscrapable Workday portals, each with an inline comment recording what was actu
 All garbage rows deleted from the local DB before commit. **Not verified this session:** the
 `linkedin_only` path's actual output, since LinkedIn scraping is currently disabled in this
 environment (Apify limit reached) — only the slugs' existence was confirmed, not that scraping
-them surfaces real jobs for these companies. Full test suite unaffected (347 passing, no test
-changes — config-only). Pushed to branch for igalhub's independent review; not merged, not flipped
-to DONE.
+them surfaces real jobs for these companies — igalhub's explicit decision was to merge anyway (these
+8 sit at zero results until LinkedIn scraping is re-enabled per ILS-029, no risk in the meantime).
+Full test suite unaffected (347 passing, no test changes — config-only). Merged to `main` via
+`--no-ff` from `feature/ils-041-expand-roster` (`e9aa335`).
 
 ---
 
@@ -1569,4 +1570,4 @@ to DONE.
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
-| ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | TODO |
+| ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
