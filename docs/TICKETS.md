@@ -1378,7 +1378,7 @@ conversion) or to any other notification function.
 
 ### ILS-040 — Retire AllJobs and Drushim entirely (dead code, never wired into a real run)
 
-**Status:** TODO (implemented and verified on branch `chore/ils-040-retire-alljobs-drushim`, awaiting merge to `main`)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** `agents/job_boards_agent.py`'s `run()` never actually calls `_run_alljobs()`/
@@ -1493,4 +1493,4 @@ not rewritten.
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
-| ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | TODO (implemented on branch, awaiting merge) |
+| ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
