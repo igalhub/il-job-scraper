@@ -2149,6 +2149,132 @@ prescribed `--company` smoke test, which doesn't exercise this path (see correct
 
 ---
 
+### ILS-047 — Investigate real ATS coverage across the roster (strategic: is generic careers-page scraping the right primary source?)
+
+**Status:** DONE (investigation only, as originally scoped — no code/config changes; recommended
+fix ticket(s) not yet opened)
+**Priority:** P1
+
+**Background:** raised by igalhub 2026-07-23 after the ILS-043→046 chain: nearly every scraping-
+precision bug this session resolved cleanly the moment a company turned out to have a real,
+structured ATS board underneath (Sisense just now via Greenhouse; 5 others already configured).
+The structured-API sources (LinkedIn, Greenhouse, Lever) have been reliable all session — it's
+specifically the generic-DOM-scraping fallback (`careers_agent.py`'s heuristic extraction across
+~40 arbitrary, uncontrolled third-party page structures) that keeps producing precision bugs,
+because there's no way to know how a given site's DOM will behave until it's actually inspected
+live. This raises a real strategic question: should generic careers-page scraping stay a primary
+source, or become a lower-priority fallback behind checking for a real ATS board first?
+
+**Quantified the opportunity directly (Cowork, 2026-07-23):** of the 37 `scraper: full` companies
+in `config/companies.yaml`, only 6 have a known ATS slug configured (`greenhouse_slug`: SimilarWeb,
+Armis, Transmit Security, Lightricks, Innovid, Sisense; 0 companies have `lever_slug` — ILS-034
+found Lever specifically empty, but that checked only 8 Lever candidates, not all 31). **31
+companies have `scraper: full` with no known ATS slug at all** — nobody has checked whether they
+actually run a real Greenhouse, Lever, Ashby, or Comeet board.
+
+**Scope — investigation only, no architecture change here:**
+1. For each of the 31 companies without a known ATS slug (full list in this ticket's own
+   background — pull fresh from `config/companies.yaml` rather than assuming this list is still
+   current), probe live against the public read-only APIs for Greenhouse
+   (`boards-api.greenhouse.io/v1/boards/{slug}/jobs`), Lever (`api.lever.co/v0/postings/{slug}`),
+   and Ashby (`jobs.ashbyhq.com/{slug}` or its API if one exists) using reasonable slug guesses
+   derived from company name / `linkedin_slug` / careers URL — same method as ILS-034's Lever
+   check and this session's Sisense/Decart verifications. Note which return real, live results
+   vs. 404/empty.
+2. For companies confirmed to already use Comeet (Aqua Security is the one known case) or other
+   embed-style ATS platforms without a simple public REST API, note them separately — don't force
+   them into the Greenhouse/Lever/Ashby probe if the platform doesn't fit that pattern.
+3. Produce a clear count: how many of the 31 have a real, live ATS board vs. how many genuinely
+   have no structured source and depend entirely on generic scraping working correctly.
+4. Do NOT implement anything — no slug backfills, no architecture change. This ticket's output is
+   the real numbers, for igalhub's actual decision: (a) if the number is small, this is just more
+   config backfill work, same shape as ILS-046, ticket-by-ticket; (b) if the number is large, it's
+   worth a real architecture conversation — e.g. auto-probing for a known ATS at scrape time
+   instead of relying on manually-discovered slugs, or reordering source priority so a confirmed
+   ATS board is authoritative over the generic scrape rather than running alongside it.
+
+**Not in scope:** any code change, any config change, any priority-order change. Pure investigation.
+
+**Investigated (2026-07-23) — pulled the roster fresh from `config/companies.yaml`, live-probed
+every candidate against the real public APIs, and verified every hit's authenticity directly
+(not just a 200 status) before counting it.**
+
+**Fresh count confirmed exactly matches the starting quantification:** 37 `scraper: full`
+companies, 6 with an already-known `greenhouse_slug` (SimilarWeb, Armis, Transmit Security,
+Lightricks, Innovid, Sisense), 0 with a known `lever_slug`. **31 companies had no known ATS slug.**
+Of those 31, Aqua Security is the already-established Comeet case (ILS-031/035) — excluded from
+the Greenhouse/Lever/Ashby probe since that platform doesn't fit the pattern, per this ticket's
+own scope. **30 companies were live-probed.**
+
+**Method:** for each of the 30, generated multiple slug candidates (raw `linkedin_slug`,
+hyphen-stripped, lowercase-no-spaces company name, first-word-only, common-suffix-stripped —
+e.g. "Redis Labs" → "redis") and checked each against `boards-api.greenhouse.io/v1/boards/{slug}
+/jobs`, `api.lever.co/v0/postings/{slug}?mode=json`, and Ashby's public
+`api.ashbyhq.com/posting-api/job-board/{slug}`. Verified every hit's authenticity two ways before
+counting it: confirmed Ashby's API genuinely 404s on an invalid slug (tested a deliberately fake
+one) rather than returning a false 200, and cross-checked each real hit against the board's own
+public page title or `company_name` field in the response (e.g. Greenhouse's Payoneer board
+literally returns `"company_name": "Payoneer"`; `jobs.ashbyhq.com/snyk`'s page title is
+`"Snyk Jobs"`) — ruling out coincidental slug collisions with an unrelated org.
+
+**Result: 12 of the 30 probed companies (40%) have a real, live, confirmed ATS board** — 10 with
+current public job listings, 2 with a genuine board but zero current postings:
+
+| Company | Platform | Slug | Current jobs |
+|---|---|---|---|
+| Payoneer | Greenhouse | `payoneer` | 132 |
+| Cato Networks | Greenhouse | `catonetworks` | 126 |
+| Taboola | Greenhouse | `taboola` | 86 |
+| WalkMe | Lever | `walkme` | 55 |
+| AppsFlyer | Greenhouse | `appsflyer` | 58 |
+| JFrog | Greenhouse | `jfrog` | 35 |
+| Cloudinary | Lever | `cloudinary` | 28 |
+| Redis Labs | Ashby | `redis` | 28 |
+| LivePerson | Greenhouse | `liveperson` | 17 |
+| monday.com | Ashby | `monday.com` | 8 |
+| Wiz | Ashby | `wiz` | 0 (real board, no current public postings) |
+| Snyk | Ashby | `snyk` | 0 (real board, no current public postings) |
+
+**The remaining 18 of 30 (60%) show no detectable Greenhouse/Lever/Ashby board** with reasonable
+slug guessing: Wix, Fiverr, Imperva, SentinelOne, eToro, Varonis, Rapid7, Radware, ironSource,
+Outbrain, Datorama, BigPanda, Kaltura, Perion, Allot, Cellebrite, AudioCodes, Synamedia. These
+genuinely appear to depend on generic scraping (or use a 4th ATS platform this probe didn't check,
+or a fully custom in-house board) — not proof of nothing, but no positive hit either.
+
+**The headline finding, not just the count:** **Taboola** — one of the two companies ILS-043
+originally (wrongly) used as a "clean reference" for generic scraping, later corrected to 100%
+nav-chrome garbage — has a real Greenhouse board with **86 current, real, well-structured jobs**
+sitting completely unused. This is the clearest possible evidence for the strategic question this
+ticket was raised to answer: the generic careers-page scrape isn't just occasionally buggy on
+individual companies, it can fail completely on a company that has a perfectly good, structured,
+already-solved data source available the whole time.
+
+**Combined with the 6 already-configured + Aqua Security's known Comeet case: 19 of 37 (51%) of
+the full-scraper roster has *some* form of real structured ATS presence, not generic scraping —
+essentially half.** Counting only Greenhouse/Lever/Ashby (excluding Comeet, since it has no simple
+public API this pipeline could query the same way): 18 of 37 (49%) have a directly queryable
+structured board.
+
+**My read on the two directions, for igalhub's decision:** the data supports a real architecture
+change over continued ticket-by-ticket config backfill. Half the roster having a real board isn't
+a handful of stragglers to patch one at a time (ILS-046's shape) — it's close to a coin flip
+across the *entire* roster, and the one clear example caught here (Taboola) shows the current
+setup can be actively wrong (garbage data) on a company with a perfectly good real source sitting
+unused, not just occasionally imprecise. Recommend: (1) an immediate, cheap fix — this
+investigation's 12 confirmed slugs could be backfilled into `config/companies.yaml` right now as
+a fast win, same shape as ILS-046, since the verification work is already done; (2) separately,
+a real architecture conversation about auto-probing for a known ATS board (at company-add time,
+or periodically) rather than relying on manual discovery per company, and about whether a
+confirmed ATS board should become authoritative over the generic scrape for that company (higher
+source priority, or skipping the generic scrape entirely) rather than running both in parallel as
+today's precedent does. These two are not mutually exclusive — the backfill is worth doing
+regardless of what's decided architecturally, since it's now a known, verified, near-zero-risk
+config change.
+
+No fix implemented here, per this ticket's investigation-only charter.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2198,3 +2324,4 @@ prescribed `--company` smoke test, which doesn't exercise this path (see correct
 | ILS-044 | Harden shared careers_page extraction strategy | DONE |
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
 | ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | DONE |
+| ILS-047 | Investigate real ATS coverage across the roster (strategic sourcing question) | DONE (investigation only) |
