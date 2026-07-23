@@ -1649,6 +1649,200 @@ mutation-testing rigor as required. Merged to `main` via `--no-ff` from
 
 ---
 
+### ILS-043 — Investigate careers_page scraping data quality across the existing roster (nav/UI chrome scraped as fake job titles)
+
+**Status:** DONE (investigation only, as originally scoped — no code changes; see recommended
+follow-up fix ticket(s) below, not yet opened)
+**Priority:** P1
+
+**Background:** surfaced 2026-07-23 while answering igalhub's "why don't I see positions" question.
+Direct DB inspection (`data/il-job-scraper.db`, 513 total jobs) found this is not isolated to
+ILS-041's 8 new companies — it's hitting a real chunk of the existing 42-company roster too, and
+in several cases is producing zero usable signal at all.
+
+Of 16 companies with any `careers_page` rows, **10 have zero jobs scoring above 0.3** (i.e. every
+row Claude scored is effectively noise): Sisense, Cellebrite, ironSource, Radware, monday.com,
+JFrog, Aqua Security (see caveat below), Transmit Security, Perion, Kaltura. Sample titles show
+the exact same failure shape ILS-024/ILS-031 diagnosed for Aqua Security — nav/menu/marketing
+chrome extracted as a job title, e.g.: Sisense → `"View all open roles"`, `"Career"`,
+`"Customer care"`, `"People"`; ironSource → `"See open positions"`, `"Work with us"`, `"Unity
+cares"`; Radware → `"@RadwareJobs"`, `"RadwareCareers"`, `"“Radware Innovation Center”
+(RIC)"`; Cellebrite → `"Solutions"`, `"Analyst"`, `"Examiners"`; JFrog → `"R&D"`, `"Sales"`,
+`"Strategy"`; Transmit Security → `"Back to Careers"`. `location_raw` is empty on every one of
+these rows.
+
+**Confirmed live (current code), not just historical debt:** Sisense's and Cellebrite's rows are
+both from the most recent run (`scraped_at` 2026-07-23 05:01:25) — this is today's live scraper
+output, not stale pre-fix data sitting around. Radware's is from 2026-07-22 19:13:34, also recent.
+ironSource/JFrog/Transmit Security's rows are older (07-12, 06-30 respectively) and need a fresh
+live re-check before assuming they're still broken today — `INSERT OR IGNORE` dedup means a
+company that hasn't produced a *new* garbage URL recently won't show up with a fresh timestamp
+even if it's still broken, so "old timestamp" isn't proof of "fixed."
+
+**Aqua Security caveat — checked directly, likely NOT still broken:** its most recent row (id 456,
+`scraped_at` 2026-07-22 20:19:24) is `"Senior Security Researcher"` — a correctly-extracted real
+title, consistent with ILS-031/ILS-035's fix working. Aqua's zero-scoring/garbage rows in the DB
+are older (id 447 from 19:13 the same day, id 423 from 07-16, id 282 from 06-25 — the last one
+is literally the pre-ILS-020 full-blurb-concatenation shape ILS-024 first diagnosed). Read as
+historical rows never purged, not a live regression — but flagging for confirmation rather than
+quietly excluding, since id 447 (19:13, same day as the good extraction at 20:19) is close enough
+in time to be worth a second look, not dismissed outright.
+
+**Partial/mixed companies (real signal exists, but diluted by chrome):** SimilarWeb (44 rows, 17
+zero-score, only 5 plausible), Wiz (28 rows, 14 zero-score, 2 plausible), eToro (16 rows, 9
+zero-score, 3 plausible). Taboola and Outbrain, by contrast, look clean (17/23 and 3/3 plausible
+respectively) — worth including as a "what does working look like" reference point during
+investigation.
+
+**Why this matters beyond noise:** these zero-score garbage rows still count toward the
+`careers_page: N` digest line and `"N new jobs found"` headline, which is part of why igalhub
+perceived "no positions" despite real jobs existing underneath — the signal is real but diluted,
+and for the 10 fully-broken companies there's no signal at all currently reaching the digest or
+`diff`/`dashboard` output.
+
+**Scope — investigation only, same charter as ILS-024 (no fix implemented here):**
+1. For each of the 10 fully-broken companies, live-inspect the real DOM (Playwright, same method
+   as ILS-024/031/035) to determine the actual selector/extraction bug — confirm whether it's the
+   same root-cause shape across companies (generic extraction strategy grabbing nav/menu anchors)
+   or genuinely different per-site issues requiring separate fixes.
+2. Re-verify ironSource/JFrog/Transmit Security live (not from stale DB rows) to confirm current
+   status before scoping any fix.
+3. Re-check Aqua Security's id-447 row specifically — confirm it's explained (e.g. a different job
+   card shape on the page, a race/retry artifact) rather than silently assumed historical.
+4. For the 3 partial/mixed companies (SimilarWeb, Wiz, eToro), determine whether the garbage rows
+   share the same root cause as the fully-broken companies or are a separate, smaller-impact issue.
+5. Do NOT fix anything yet — this ticket's output is a diagnosis + a recommended fix approach
+   (per-company selector fixes, like ILS-031/035, vs. a generic hardening of the shared extraction
+   strategy that would benefit all `scraper: full` companies at once) for igalhub's decision, same
+   pattern as ILS-028/ILS-030's investigation-then-decision structure.
+
+**Not in scope:** the separate, already-understood finding that no `careers_page` job currently
+scores ≥ 0.7 (the instant-alert threshold) — that's a scoring-calibration question, not a
+scraping-quality bug, and is a candidate for its own ticket if igalhub wants it addressed. Fixing any
+of the diagnosed bugs — that's a follow-up ticket once this investigation's findings are reviewed.
+
+**Investigated (2026-07-23) — live-verified via Playwright/httpx against the real sites, plus
+direct re-inspection of `_extract_jobs_from_html()`/`_anchor_title()` in `agents/careers_agent.py`,
+same discipline as ILS-024/031/035. Three distinct root-cause clusters found, all tracing back to
+the same underlying gap: `_extract_jobs_from_html()`'s three hardcoded CSS-selector lists
+(`job_containers`, `title_el`, `location_el`) were written for a small set of common career-page
+shapes and don't match the DOM structure most of these companies' actual (often React/Vue SPA)
+pages use.**
+
+**Cluster A — real job anchors present, but caught alongside nav/social chrome, and the extracted
+"title" is a malformed title+department+location concatenation (Wiz, eToro, Kaltura, SimilarWeb,
+Aqua Security, JFrog-partial):** confirmed live for all of these — real, well-formed job anchors
+*are* present in the fetched HTML (e.g. Kaltura's `DevOps Engineer`, Wiz's `Backend Engineer`),
+but `_extract_jobs_from_html`'s job-container selector doesn't match these sites' real listing
+containers, so it falls through to the loose fallback (`any <a href> whose href or text contains
+"job"/"position"/"career"/"opening"/"role"`) — which also catches "Careers", "Pricing", "Get a
+demo", and department/country nav anchors. For the real job anchors it does catch,
+`_anchor_title()` finds no heading tag or `.pos_name`-equivalent on these sites (ILS-031/035's fix
+was narrowly scoped to Aqua's specific Comeet markup), so it falls through to its own last-resort
+"full anchor text" branch — concatenating title+department+location with no separator, e.g. Wiz's
+`"Account Executive, Federal CivilianSales/Field SalesWashington, D.C."`. This also explains why
+`location_raw` is empty on literally every row across every company investigated: the
+`location_el` selector (`span.location, div.location, .job-location, span.city, .pos_location`)
+never matches any of these sites either, so whatever location text exists gets absorbed into the
+garbled title instead of being extracted separately. This is the same root-cause *shape* ILS-031
+fixed for Aqua, recurring on every other site because the fix was necessarily narrow (Aqua-specific
+markup), not because a new bug was introduced.
+
+**Cluster B — no real job anchors present in the DOM at fetch time at all (ironSource, Radware,
+Transmit Security, monday.com; Perion/Cellebrite likely the same, see below):** confirmed live for
+ironSource (reproduced its exact 40 garbage titles — "See open positions", "Work with us",
+"Unity cares", etc. — via a live httpx fetch through the real `_extract_jobs_from_html()`) and
+Radware (reproduced its exact 11 garbage titles — "@RadwareJobs", "RadwareCareers", "CAREERS" —
+the same way). Transmit Security and monday.com's fetched HTML contained only 2-4 total
+job-related anchors, all nav links ("Careers", "Back to Careers") — no real listings anywhere in
+the page at all. This is a different problem than Cluster A: it's not that the selectors miss the
+right elements, it's that the real job data genuinely isn't in the DOM yet when we look — most
+likely loaded via a client-side XHR/API call or a third-party embed (Greenhouse/Lever iframe-style
+widget) that neither the fixed 3-second Playwright wait nor a raw httpx fetch ever triggers.
+ironSource is confirmed **still broken today**, not stale historical debt (ticket's original
+concern #2) — same for Radware.
+
+**Sisense — a third, distinct bug, plus a likely render-timing factor:** live inspection found
+Sisense's page *does* have real listings matching the hardcoded selector exactly
+(`<div class="position">Manager, Information Technology</div>`, `Sr. Director, Field
+Effectiveness`, `Director, Technical Solutions Engineering` — clean, correct text, confirmed 3/3
+consistent across repeated fetches just now). But `_extract_jobs_from_html`'s title-extraction
+logic only handles two cases — a nested heading-like child, or the container itself being an
+anchor tag — and neither applies to `div.position` (the title is the container's own direct text,
+no nesting needed). `title_el` ends up `None` and the loop silently `continue`s, dropping a
+perfectly good, correctly-matched job. This is a clean, standalone bug distinct from Clusters A/B.
+However, this doesn't fully explain the DB: today's actual production rows for Sisense (all
+`scraped_at` 05:01:25) are 100% nav-garbage ("View all open roles", "Career", "People"), meaning
+`job_containers` must have found *zero* matches at that specific run time, falling to the anchor
+fallback instead — the opposite of what I found just now. The likely explanation is a render-timing
+race: Playwright's fixed 3-second wait may not always be enough for Sisense's page to populate
+`div.position` elements, so behavior can vary by page-load speed at fetch time. I could not
+reproduce the failure directly (3/3 of my own attempts succeeded), so I'm flagging this as the
+most consistent explanation rather than a proven one.
+
+**Aqua Security id-447 — re-checked, not silently dismissed:** confirmed live that Aqua's page
+produces clean, correctly-extracted titles today (matching id 456's `"Senior Security
+Researcher"`), consistent with ILS-031/035's fix holding up. The older same-day id-447 row
+(`"Ramat-Gan, Israel"` as the title, ~1hr earlier) is most consistent with the same render-timing
+fragility documented above for Sisense — a job card that, on that specific fetch, didn't fully
+render before the extraction ran, landing on a location-only fragment instead of the real title.
+I don't have a way to directly reproduce the exact historical page state to prove this with
+certainty; presenting it as the best-supported explanation given everything else observed, not a
+confirmed root cause.
+
+**Partial/mixed companies (SimilarWeb, Wiz, eToro) — same root cause as Cluster A, confirmed
+directly:** live re-extraction on real fetched HTML for all three reproduced the exact mixed
+pattern in the DB — genuine real job titles (concatenated with department/location, per Cluster A)
+interleaved with the same handful of nav-anchor garbage. Not a separate, smaller issue — same bug,
+just less severe on these sites because more real job anchors happen to satisfy the loose fallback
+match than on the fully-broken companies.
+
+**Blocked / could not verify live from this environment:** Cellebrite returned `403 Forbidden` via
+both Playwright and direct httpx from this sandbox — but production's own scheduled run got real
+(garbage) content earlier today, meaning production's origin isn't blocked the same way; I could
+not directly verify Cellebrite's live extraction behavior here. Perion, Taboola, and Outbrain all
+failed with DNS resolution errors (`Name or service not known`) from this sandbox, intermittently
+even for Radware which did resolve on other attempts — this reads as an environment-specific
+network restriction, not a real site issue. None of these four could be reliably live-verified;
+recommend re-checking from the actual production host before scoping any fix for them.
+
+**Correction to this ticket's own framing — Taboola and Outbrain are NOT a clean reference point:**
+direct DB inspection found **100% of both companies' rows are nav/UI chrome** (image alt-text like
+`"![career_page_positions-service_support"`, `"Skip to Main Content"`, `"Skip to footer"`,
+department category names, `"MORE..."`, `"Find Jobs"`) — not real jobs, contradicting this
+ticket's original "17/23 and 3/3 plausible" claim. Root cause: several garbage rows scored exactly
+`0.50` (Outbrain's 3/3 "plausible" rows are all `0.50`; several of Taboola's "plausible" rows are
+too) — consistent with a default/fallback score rather than a genuine Claude judgment (see
+ILS-037's documented `job_id`-mapping fallback-to-0.5 behavior). This means the `>0.3` threshold
+used throughout this ticket's own diagnosis is **not a reliable signal of "real job" vs.
+"garbage title"** — it should not be used alone to judge whether a company's extraction is healthy
+without also checking title content directly, as done throughout this investigation. Worth its own
+follow-up (see recommendation 4 below).
+
+**Recommended fix-approach split, for igalhub's decision:**
+1. **Cluster A (Wiz, eToro, Kaltura, SimilarWeb, Aqua Security, JFrog-partial) + Sisense's dropped-job
+   bug + the universally-empty `location_raw`:** recommend hardening the **shared generic
+   extraction strategy** (`_extract_jobs_from_html`'s selector sets and `_anchor_title()`'s
+   fallback cases), not per-company fixes — this is the same architectural gap recurring across
+   every company on this list, and a per-company approach (ILS-031/035's pattern) doesn't scale;
+   ILS-041 already demonstrated new companies hit it immediately.
+2. **Cluster B (ironSource, Radware, Transmit Security, monday.com):** a fundamentally different
+   problem (job data isn't in the DOM at fetch time) — likely needs per-company `wait_selector`
+   values, longer waits, or iframe/embed detection. Recommend per-company investigation here, since
+   the right wait strategy is inherently site-specific; prioritize by which companies matter most.
+3. **Blocked/unverified (Cellebrite, Perion, Taboola, Outbrain):** re-verify live from the actual
+   production host before scoping anything — this sandbox's network behavior (WAF blocks, DNS
+   failures) isn't a reliable signal about these sites' real status.
+4. **Scoring-threshold reliability (new finding, adjacent to this ticket's original scope):**
+   candidate for its own ticket — investigate how often nav-chrome titles receive a default
+   `~0.5` fallback score rather than a genuine low score, and whether "is this a real job" should
+   ever be judged by `relevance_score` alone rather than also checking title shape.
+
+No fix implemented here, per this ticket's investigation-only charter — see whichever follow-up
+ticket(s) igalhub opens for the actual fix.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1694,3 +1888,4 @@ mutation-testing rigor as required. Merged to `main` via `--no-ff` from
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
 | ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
+| ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
