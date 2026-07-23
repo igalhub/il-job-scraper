@@ -1376,6 +1376,64 @@ conversion) or to any other notification function.
 
 ---
 
+### ILS-040 — Retire AllJobs and Drushim entirely (dead code, never wired into a real run)
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** `agents/job_boards_agent.py`'s `run()` never actually calls `_run_alljobs()`/
+`_run_drushim()` — they're real, implemented functions that have simply never been invoked
+(confirmed: `run()`'s gathered tasks only include `_run_greenhouse()` and `_run_lever()`). Zero
+real usage, zero DB rows with `source='alljobs'` or `source='drushim'` ever written.
+
+**Decision (igalhub, 2026-07-23): fully remove this dead code, rather than leave it as unused
+infrastructure.** Different call than ILS-034 made for Lever, which stays as harmless-but-present
+infrastructure since it might get a real candidate later — AllJobs/Drushim get no such
+benefit-of-the-doubt: implemented, never wired in, no plan to wire them in.
+
+**Scope (21 files referencing AllJobs/Drushim, full sweep, no partial removal):**
+- `scrapers/alljobs.py`, `scrapers/drushim.py` — deleted entirely
+- `tests/fixtures/sample_alljobs.html`, `tests/fixtures/sample_drushim.html` — deleted
+- `agents/job_boards_agent.py` — `_run_alljobs()`/`_run_drushim()` removed, dead imports removed,
+  module docstring updated to Greenhouse + Lever only
+- `agents/orchestrator.py:159` — per-source counting loop narrowed to
+  `("greenhouse", "lever")` (this is also what makes the digest stop showing a 0-count line for
+  AllJobs/Drushim — `send_digest()` itself has no hardcoded source list, it just iterates whatever
+  keys `RunSummary.sources` actually contains)
+- `tests/integration/test_job_boards_scrapers.py` — all AllJobs/Drushim-specific tests removed
+- `tests/unit/test_telegram.py`, `test_db.py`, `test_enrichment.py`, `test_models.py`,
+  `tests/integration/test_orchestrator.py` — incidental AllJobs/Drushim references (mostly just
+  example source-string values in fixtures, not dedicated behavior tests) updated to use a
+  still-valid source instead; assertions that specifically checked for now-removed sources'
+  presence/absence updated or removed
+- `storage/models.py` — `JobPosting.source`'s validator enum narrowed (no existing DB rows use
+  these values, confirmed safe)
+- `agents/enrichment_agent.py` — `alljobs`/`drushim` dropped from `SOURCE_PRIORITY`
+- `CLAUDE.md` — opening line and source-priority rule updated to reflect removal, not "disabled"
+- `docs/SPEC.md`, `docs/PRD.md`, `README.md` — swept for stale references (goals list, source
+  tables, architecture diagrams, file trees, roadmap/appendix mentions) — corrected to reflect
+  real removal, not "deferred to v1.1"
+- `main.py` — two `verify-greenhouse`/`verify-lever` CLI echo lines claiming failed slugs "fall
+  back to LinkedIn/AllJobs automatically" (never actually true, and now definitely stale) —
+  corrected to LinkedIn only
+
+**Acceptance criteria:**
+- [ ] All 21 files swept, no partial removal
+- [ ] `python -m pytest tests/ -v --tb=short` — full suite passes, count updated
+- [ ] `python main.py run --dry-run` — no AllJobs/Drushim references anywhere in output
+- [ ] Final grep sweep confirms `alljobs`/`drushim` (case-insensitive) appear **only** in
+      `docs/SPEC.md`'s historical changelog entries — nowhere in live code, active docs sections,
+      or the test suite
+
+**Verification tier:** self-verification — not a DB-write or idempotency-logic change itself, but
+given the breadth of the sweep, careful final-grep verification is required before reporting done.
+
+**Not in scope:** Lever (`ILS-034` left it exactly as-is — still runs, still a harmless no-op, no
+code change here). `docs/SPEC.md`'s historical changelog entries are a historical record and are
+not rewritten.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1418,3 +1476,4 @@ conversion) or to any other notification function.
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
+| ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | TODO |
