@@ -1843,6 +1843,62 @@ ticket(s) igalhub opens for the actual fix.
 
 ---
 
+### ILS-044 — Harden shared careers_page extraction strategy (Cluster A + Sisense + empty location_raw)
+
+**Status:** TODO
+**Priority:** P1
+
+**Background:** ILS-043's investigation (live-verified) found one shared root cause hitting Wiz,
+eToro, Kaltura, SimilarWeb, Aqua Security, JFrog (partial), plus a related-but-distinct bug in
+Sisense, in the shared extraction logic (`_extract_jobs_from_html()` / `_anchor_title()` — confirm
+exact file path yourself, don't assume). Two concrete defects:
+1. `_anchor_title()`'s no-separator fallback: when no clean heading/`.pos_name`-style element is
+   found, it concatenates title+department+location with no separator (e.g. `"Account
+   ExecutiveConsulting (Sales)London, UK"`), and `location_raw` ends up empty on every one of
+   these rows because the location text got smashed into the title field instead.
+2. Sisense's dropped-job bug: title-extraction only handles two shapes (nested heading-like
+   child, or the container itself being an anchor) — doesn't handle a container whose own direct
+   text IS the title with no nesting (`<div class="position">Manager, Information
+   Technology</div>`), so the job is silently dropped and a nav-anchor fallback fires instead.
+
+**Decision (igalhub, 2026-07-23):** fix as one shared hardening pass, not per-company patches — one
+architectural gap recurring on every company (ILS-041 hit it immediately on 8 new ones), so a
+generic fix has far more leverage than repeating ILS-031/035's per-company pattern here.
+
+**Scope:**
+1. Fix `_anchor_title()`'s fallback to properly separate title from department/location instead
+   of concatenating — use the real DOM structure already captured live during ILS-043's
+   investigation for the 6 Cluster-A companies (reuse it, don't re-fetch from scratch unless
+   something's changed).
+2. Add handling for the "container's own direct text is the title, no nesting" shape to fix
+   Sisense's dropped-job bug.
+3. Regression baseline required first: ILS-043 found the assumed-clean references (Taboola,
+   Outbrain) were wrong — both are actually 100% nav chrome scoring a misleading ~0.5 fallback.
+   Before changing shared logic, identify and confirm at least 2-3 genuinely correctly-extracting
+   `scraper: full` companies (check ones outside the 16 already audited if needed) as a real
+   regression guard.
+4. Real-data regression tests: capture real HTML fixtures (reuse ILS-043's live fetches, or
+   fetch fresh ones) for each of the 6 Cluster-A companies + Sisense + the baseline companies from
+   #3. Assert correct title/location_raw extraction for the broken ones, unchanged correct
+   extraction for the baseline ones.
+5. After the code fix, live-verify via `python main.py run --company "<name>"` for every company
+   touched, inspecting actual stored rows (not just the summary log line) before declaring any
+   company fixed.
+6. Sisense's render-timing theory (the fixed 3-second Playwright wait may be insufficient) is
+   flagged but explicitly NOT in scope to fix here — if the `div.position` handling fix alone
+   doesn't resolve Sisense in live testing, that becomes its own follow-up, not silently bundled
+   into this ticket.
+
+**Not in scope:** Cluster B (ironSource, Radware, Transmit Security, monday.com) — different root
+cause (data not in DOM at fetch time), needs separate per-company investigation. Blocked/
+unverified sites (Cellebrite, Perion, Taboola, Outbrain) — need production-host re-verification
+first. Scoring-fallback reliability (the `~0.5` default-score finding) — separate ticket.
+
+**Verification tier:** requires a full `/qa-gate` role-switch (not self-verification) — real
+production-code change to shared scraping logic affecting every `scraper: full` company.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1889,3 +1945,4 @@ ticket(s) igalhub opens for the actual fix.
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
 | ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
+| ILS-044 | Harden shared careers_page extraction strategy | TODO |
