@@ -1319,7 +1319,7 @@ own scoped QA-pass default.
 
 ### ILS-039 — Digest shows raw UTC time instead of local time; degraded-company flag reads too technical
 
-**Status:** TODO
+**Status:** TODO (implemented and mutation-tested on branch `fix/ils-039-digest-readability`, awaiting merge to `main`)
 **Priority:** P2
 
 **Background:** Two real usability issues found from an actual production digest (2026-07-23, Thu
@@ -1348,21 +1348,27 @@ repeatedly" for one, "⚠️ 3 companies have been failing to scrape repeatedly:
 several).
 
 **Acceptance criteria:**
-- [ ] `send_digest()` converts `started_at` to `Asia/Jerusalem` local time via `zoneinfo` before
+- [x] `send_digest()` converts `started_at` to `Asia/Jerusalem` local time via `zoneinfo` before
       formatting `date_str`
-- [ ] Degraded-company section correctly pluralizes singular vs. plural and drops the raw CLI
-      command reference
-- [ ] Existing `test_digest_flags_degraded_companies`/`test_digest_omits_degraded_section_when_empty`
+- [x] Degraded-company section correctly pluralizes singular vs. plural (`"{name} has been failing
+      to scrape repeatedly"` / `"{N} companies have been failing to scrape repeatedly: {names}"`)
+      and drops the raw CLI command reference
+- [x] Existing `test_digest_flags_degraded_companies`/`test_digest_omits_degraded_section_when_empty`
       (ILS-030) updated for the new wording
-- [ ] New test: singular case (`degraded_companies=["Armis"]`) → correct singular phrasing
-- [ ] New test: `date_str` reflects local Israel time, not raw UTC — construct a `RunSummary` with
-      a known UTC `started_at` (e.g. `05:00:00Z`) and assert the formatted digest text shows
-      `08:00`, not `05:00`
-- [ ] Existing test count (see `docs/SPEC.md`'s header) updated after these land
-- [ ] Self-verification tier (display-only logic reading already-computed values, no DB writes, no
-      idempotency/dedup path touched) — mutation-tested per this project's rigor bar: revert the
-      timezone conversion, confirm the new test catches the wrong hour; revert the pluralization
-      fix, confirm the new test catches "1 companies"; restore, confirm green again
+- [x] New test: singular case (`degraded_companies=["Armis"]`) → correct singular phrasing
+      (`test_digest_flags_single_degraded_company_singular`)
+- [x] New test: `date_str` reflects local Israel time, not raw UTC — `05:00:00Z` (UTC) correctly
+      displays as `08:00` (IDT) (`test_digest_shows_local_israel_time_not_utc`)
+- [x] Existing test count (see `docs/SPEC.md`'s header) updated: 355 → 357 (2 new tests)
+- [x] Self-verification tier (display-only logic reading already-computed values, no DB writes, no
+      idempotency/dedup path touched) — mutation-tested: reverted the timezone conversion back to
+      raw UTC → the new test failed cleanly (`assert '08:00' in '...05:00'` → false); reverted the
+      pluralization fix back to the flat `{N} companies` form → the singular test failed cleanly
+      (`assert 'Armis has been...' in '...1 companies have been...'`); both restored, full suite
+      green again
+
+**Implementation status (2026-07-23, branch `fix/ils-039-digest-readability`):** fully implemented
+and mutation-tested. Pushed to the branch only — not merged to `main`.
 
 **Not in scope:** no changes to `agents/orchestrator.py`'s UTC-based `started_at` storage (correct
 as-is — UTC is the right internal representation; only the digest's *display* needs local-time
@@ -1411,4 +1417,4 @@ conversion) or to any other notification function.
 | ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
-| ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | TODO |
+| ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | TODO (implemented on branch, awaiting merge) |

@@ -152,6 +152,30 @@ async def test_digest_sent_on_success(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.mark.asyncio
 @respx.mock
+async def test_digest_shows_local_israel_time_not_utc(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS-039: started_at is stored as UTC (agents/orchestrator.py) — the digest must
+    display it converted to Asia/Jerusalem local time, not the raw UTC value. A run
+    stored as 05:00 UTC in July (IDT, UTC+3) must display as 08:00."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    result = await send_digest(make_summary(started_at="2026-07-23T05:00:00Z"))
+
+    assert result is True
+    assert "08:00" in captured["text"]
+    assert "05:00" not in captured["text"]
+
+
+@pytest.mark.asyncio
+@respx.mock
 async def test_digest_includes_zero_count_source_line(monkeypatch: pytest.MonkeyPatch) -> None:
     """
     Regression: a source that ran but found nothing (e.g. Greenhouse/Lever on a quiet
@@ -207,10 +231,35 @@ async def test_digest_flags_degraded_companies(monkeypatch: pytest.MonkeyPatch) 
     result = await send_digest(summary)
 
     assert result is True
-    assert "2 companies failing repeatedly" in captured["text"]
+    assert "2 companies have been failing to scrape repeatedly" in captured["text"]
     assert "Armis" in captured["text"]
     assert "Cellebrite" in captured["text"]
-    assert "list-companies" in captured["text"]
+
+
+@pytest.mark.asyncio
+@respx.mock
+async def test_digest_flags_single_degraded_company_singular(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """ILS-039: a single degraded company must use singular phrasing ('Armis has
+    been failing...'), not '1 companies'."""
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "test-token")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "12345")
+    captured: dict = {}
+
+    def capture_request(request):
+        captured["text"] = json.loads(request.content)["text"]
+        return httpx.Response(200, json={"ok": True})
+
+    respx.post("https://api.telegram.org/bottest-token/sendMessage").mock(
+        side_effect=capture_request
+    )
+    result = await send_digest(make_summary(degraded_companies=["Armis"]))
+
+    assert result is True
+    assert "Armis has been failing to scrape repeatedly" in captured["text"]
+    assert "1 companies" not in captured["text"]
+    assert "1 company" not in captured["text"]  # singular form omits the count entirely
 
 
 @pytest.mark.asyncio
@@ -232,7 +281,7 @@ async def test_digest_omits_degraded_section_when_empty(monkeypatch: pytest.Monk
     result = await send_digest(make_summary(degraded_companies=[]))
 
     assert result is True
-    assert "failing repeatedly" not in captured["text"]
+    assert "failing to scrape repeatedly" not in captured["text"]
 
 
 # ── send_tailor_complete ──────────────────────────────────────────────────

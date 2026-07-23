@@ -80,10 +80,15 @@ async def send_instant_alert(job: JobPosting) -> bool:
 async def send_digest(summary: RunSummary) -> bool:
     """Send end-of-run digest with top matches, cost, and error count."""
     from datetime import datetime
+    from zoneinfo import ZoneInfo
 
     try:
-        dt = datetime.fromisoformat(summary.started_at.replace("Z", "+00:00"))
-        date_str = dt.strftime("%a %d %b %Y · %H:%M")
+        dt_utc = datetime.fromisoformat(summary.started_at.replace("Z", "+00:00"))
+        # started_at is always stored as UTC (agents/orchestrator.py) — convert to
+        # local Israel time for display. zoneinfo handles the IDT/IST seasonal
+        # transition automatically; don't hardcode a fixed UTC+3 offset.
+        dt_local = dt_utc.astimezone(ZoneInfo("Asia/Jerusalem"))
+        date_str = dt_local.strftime("%a %d %b %Y · %H:%M")
     except (ValueError, AttributeError):
         date_str = summary.started_at[:16]
 
@@ -119,10 +124,13 @@ async def send_digest(summary: RunSummary) -> bool:
     # since a working signal sitting unnoticed was the actual failure mode (ILS-028).
     if summary.degraded_companies:
         names = ", ".join(html.escape(name) for name in summary.degraded_companies)
-        text += (
-            f"\n⚠️ {len(summary.degraded_companies)} companies failing repeatedly: "
-            f"{names} — check <code>python main.py list-companies</code>"
-        )
+        if len(summary.degraded_companies) == 1:
+            text += f"\n⚠️ {names} has been failing to scrape repeatedly"
+        else:
+            text += (
+                f"\n⚠️ {len(summary.degraded_companies)} companies have been failing "
+                f"to scrape repeatedly: {names}"
+            )
 
     return await send_message(text)
 
