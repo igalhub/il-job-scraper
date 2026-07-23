@@ -1580,6 +1580,56 @@ Full test suite unaffected (347 passing, no test changes — config-only). Merge
 
 ---
 
+### ILS-042 — `--company`-scoped runs unconditionally send a full production Telegram digest
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** surfaced 2026-07-23 when igalhub received 7 near-identical "Run complete" Telegram
+digests within a 2-minute window (12:15–12:17), each showing plausible-but-confusing per-run
+job/source counts and the recurring degraded-company flag for Armis. Root cause traced directly
+(not guessed) to `agents/orchestrator.py:236-237`:
+
+```python
+if run_status == "success":
+    await send_digest(summary)
+```
+
+This fires unconditionally at the end of `run()` regardless of whether `single_company` was set.
+The immediate trigger was ILS-041's own prompt, which instructed 8 separate
+`python main.py run --company "<name>"` smoke-test invocations — each one is a real pipeline run
+that writes to the DB, calls real Apify/Claude APIs, and (per this bug) sends a real Telegram
+digest, even though `--company` exists specifically as a scoped, low-stakes dev/QA tool (it's
+auto-approved in `.claude/settings.json`, unlike the bare `run` command, which is gated behind
+confirmation precisely because it "hits Apify + Claude API, costs money").
+
+**No data-integrity risk from this** — `INSERT OR IGNORE` idempotent writes mean the repeated
+scoped runs did not create duplicate DB rows. This is purely a notification-noise / cost-hygiene
+issue, not a correctness bug.
+
+**Decision (igalhub, 2026-07-23):** suppress the Telegram digest specifically when `--company` is
+used. Full/scheduled runs (bare `run`, `run --dashboard`) keep sending digests exactly as today —
+no change to production notification behavior. Considered and rejected: an opt-out
+`--no-notify` flag (same "must remember to use it" failure shape as the ILS-033 placeholder bug
+this project has already been burned by) and leaving it as-is (noise would recur on the next
+multi-company testing round).
+
+**Fix:** in `agents/orchestrator.py::run()`, keep `write_run(final_run, db_path)` unconditional
+(DB run-history bookkeeping is still useful for scoped test runs) but gate only the
+`send_digest(summary)` call on `not single_company` in addition to the existing
+`run_status == "success"` check.
+
+**Test coverage:** a new test confirming `send_digest` is NOT called when `single_company` is
+passed to `run()`, alongside the existing coverage confirming it IS called for a normal full run.
+Mutation-tested per this ticket's own tier (see below): temporarily remove the new guard, confirm
+the new test fails with a clear message, restore, confirm green again.
+
+**Verification tier:** self-verification — not a DB-write/idempotency/migration/CV-Tailor change
+(same tier as ILS-039's digest fix, which this closely resembles), but held to the same
+mutation-testing rigor.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1624,3 +1674,4 @@ Full test suite unaffected (347 passing, no test changes — config-only). Merge
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
+| ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | TODO |
