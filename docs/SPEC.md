@@ -1535,7 +1535,7 @@ journalctl --user -u il-job-scraper.service -f
 
 ## 12. TESTING SUITE
 
-**Current: 347 tests passing. Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
+**Current: 359 tests passing. Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
 
 ### Structure
 ```

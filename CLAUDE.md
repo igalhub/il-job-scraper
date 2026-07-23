@@ -179,7 +179,12 @@ rather than cleanly signaling "not configured." Concrete incident: ILS-033 (2026
 blank...` placeholder; `is_available()`'s truthiness check passed it as configured, and the
 em-dash embedded in the trailing comment crashed `httpx`'s ASCII header encoding on every
 Firecrawl call, in production, for every scheduled run — never once actually reaching
-Firecrawl's servers.
+Firecrawl's servers. **Generalized and closed for 3 known call sites in ILS-038** via
+`config/validation.py::is_placeholder_value()` (exact-match only against known `.env.example`
+placeholder strings) — `mcp/firecrawl.py::is_available()`, `startup_check.py::_check_env_vars()`,
+and `agents/enrichment_agent.py`'s `ANTHROPIC_API_KEY` read now all route through it. Known scope
+boundary: exact-match does not catch a placeholder with a trailing comment appended (the literal
+shape above) — a deliberate trade-off for zero false-positive risk on real keys, not an oversight.
 
 ## Key File Locations
 
@@ -192,6 +197,7 @@ Firecrawl's servers.
 | DB schema + CRUD | `storage/db.py` |
 | Enrichment pipeline | `agents/enrichment_agent.py` |
 | Orchestrator | `agents/orchestrator.py` |
+| Placeholder-value detection (env var / API key checks) | `config/validation.py` |
 | Systemd units | `systemd/` (username: igalv) |
 
 ## Approval Rules (summary — full list in .claude/settings.json)
