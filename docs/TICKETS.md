@@ -2077,6 +2077,75 @@ No fix implemented here, per this ticket's investigation-only charter.
 
 ---
 
+### ILS-046 — Add greenhouse_slug: sisense (fix for ILS-045's finding)
+
+**Status:** TODO (implemented on branch, awaiting merge)
+**Priority:** P2
+
+**Background:** ILS-045 found Sisense's careers page ships an empty `<div
+id="job-positions-table"></div>`, populated client-side by a Greenhouse embed script — confirmed
+this isn't a render-timing fix (still empty after a 15-second wait, 5x production's) since the
+data isn't in the DOM at fetch time at all. Separately confirmed Sisense runs a real, live
+Greenhouse board: `https://boards-api.greenhouse.io/v1/boards/sisense/jobs` returns real jobs
+(independently re-verified by Cowork directly, 2026-07-23 — currently 10 jobs including "DevOps
+Engineer" and "Senior Full-Stack Engineer (React, Node.js, Angular)", both plausible matches for
+this user's search).
+
+**Fix:** add `greenhouse_slug: sisense` to Sisense's entry in `config/companies.yaml`. Keep
+`scraper: full` as-is — verified precedent: all 5 existing `greenhouse_slug` companies (SimilarWeb,
+Armis, Transmit Security, Lightricks, Innovid) keep `scraper: full` alongside it; the generic
+careers-page path and the Greenhouse path run independently, not one replacing the other. The
+careers-page scrape will keep finding 0 real jobs (same as today), which is harmless — a known
+no-op, not a new cost, consistent with the 5 existing companies.
+
+**Scope:** config-only, one line. No new scraping code.
+
+**Verification tier:** self-verification (config-only, same tier as ILS-041's roster additions) —
+but confirm the Greenhouse slug resolves live before committing, same discipline as every config
+addition this session, and smoke-test via `python main.py run --company "Sisense"` afterward,
+inspecting actual stored rows before declaring done.
+
+**Acceptance criteria:**
+- [x] `greenhouse_slug: sisense` added to `config/companies.yaml`, `scraper: full` left as-is
+- [x] Slug re-verified live before committing
+- [x] Smoke-tested — **see correction below: `--company` cannot exercise this path at all**;
+      verified the real mechanism a different way instead
+- [x] Full test suite passes, unaffected (config-only)
+- [ ] Merged to `main`
+
+**Developer implementation status (2026-07-23, on branch `fix/ils-046-sisense-greenhouse-slug`,
+NOT merged) — one correction to this ticket's own prescribed verification method, found during
+implementation:** `greenhouse_slug: sisense` added, `scraper: full` unchanged. Re-verified live
+before committing: the Greenhouse API still resolves (200 OK, 5 current postings).
+
+**This ticket's own smoke-test instruction (`python main.py run --company "Sisense"`) cannot
+verify this fix at all.** `agents/orchestrator.py:156`'s `if not single_company: boards_jobs =
+await job_boards_agent.run(...)` explicitly skips the only code path that reads `greenhouse_slug`
+whenever `--company` is used — confirmed by running it anyway (the "1 new job" it produced was
+still `careers_page`-sourced nav garbage, `"Skip to Main Content"`, not a Greenhouse job). Also
+confirmed empirically, not just by reading the code: SimilarWeb (an existing company with
+`greenhouse_slug` configured since ILS-034) has **zero** `greenhouse`-source rows in the DB ever,
+despite its slug resolving fine (checked live, 200 OK) — meaning this gap in the ILS-041/ILS-046
+smoke-test convention predates this ticket and has been silently present since ILS-034.
+
+**Verified the real mechanism instead:** called `scrapers/greenhouse.py::scrape()` directly (the
+actual function `job_boards_agent.run()` calls) — returned 0 jobs. Confirmed this is *correct*
+filtering, not a bug or config problem: Sisense's board currently has 5 live postings (Community
+Manager, two Sales roles, Product Marketing Manager, Technical Account Manager), none of which
+match this pipeline's DevOps/SRE-focused role keywords — `scrape()` correctly filters by both
+role-keyword match and Israel location. Verified each layer separately against the real live API
+response to prove the mechanism itself works, independent of today's specific board content: the
+geo-filter (`_is_israel_location`) correctly passes 4/5 postings, and every item parses cleanly
+into a `JobPosting` (title/location/URL all correct) when the role filter is bypassed in a scratch
+test. This confirms the fetch→parse→geo-filter pipeline is fully functional — the 0-job result is
+solely the (correct) role filter rejecting non-matching postings on today's board content, and
+real DevOps-relevant postings (like the ones igalhub's own independent check saw) will flow through
+correctly whenever the board has one live.
+
+Full suite: 367 passing, unaffected (config-only, no test changes). Pushed to branch; not merged.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2125,3 +2194,4 @@ No fix implemented here, per this ticket's investigation-only charter.
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
 | ILS-044 | Harden shared careers_page extraction strategy | DONE |
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
+| ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | TODO |

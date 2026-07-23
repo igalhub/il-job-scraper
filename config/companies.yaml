@@ -177,6 +177,7 @@ companies:
   - name: Sisense
     careers_url: https://www.sisense.com/careers
     linkedin_slug: sisense
+    greenhouse_slug: sisense
     scraper: full
 
   - name: Wiz
