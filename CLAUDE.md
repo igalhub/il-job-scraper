@@ -99,7 +99,7 @@ QA phase, but Cowork's outer ship-gate review still happens unchanged either way
 **Cowork's outer-loop role** (additive, not a replacement for the above). This project
 has operated across multiple long-running Cowork↔Claude Code handoff sessions, unlike
 simpler single-continuous-session sibling projects. Cowork plays an outer-loop role on
-top of everything above — performed on igalhub's behalf across sessions: scopes/opens
+top of everything above — performed on the user's behalf across sessions: scopes/opens
 tickets, holds cross-session continuity, performs the final plan-gate/ship-gate
 confirmation. The PM/Developer/QA cycle above still runs inside each Claude Code
 session/ticket exactly as described — this layer wraps it, does not replace it.
@@ -107,7 +107,7 @@ session/ticket exactly as described — this layer wraps it, does not replace it
 **Never-delegate rule.** The final pre-publish security audit (git history blob scan,
 full clean-clone smoke test) is the human's alone — the same process that might have
 introduced a problem is poorly positioned to catch it. Already established practice on
-this project (ILS-017, marked "performed by igalhub, not Claude" in `docs/TICKETS.md`) —
+this project (ILS-017, marked "performed by the user, not Claude" in `docs/TICKETS.md`) —
 stated explicitly here for any future public-facing change.
 
 ## Critical Implementation Rules

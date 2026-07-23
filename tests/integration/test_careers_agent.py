@@ -242,7 +242,7 @@ def test_is_nav_text_false_for_unrelated_title() -> None:
 # These 20 titles were confirmed live in data/il-job-scraper.db (Taboola/Outbrain careers_page
 # rows, scraped 2026-06-25 through 2026-07-23) all landing at the scorer's 0.5 fallback score
 # with zero real signal. "Integration Engineer" and "Data" were the 2 of the original 22 that are
-# NOT garbage (a real title and a genuinely ambiguous one, per igalhub's independent review of
+# NOT garbage (a real title and a genuinely ambiguous one, per the user's independent review of
 # ILS-051) — excluded from this list deliberately; see the dedicated non-regression test below.
 
 _ILS051_CONFIRMED_GARBAGE_TITLES = [
@@ -275,7 +275,7 @@ def test_is_nav_text_catches_all_confirmed_garbage_titles() -> None:
 
 
 def test_is_nav_text_does_not_catch_ambiguous_ils051_titles() -> None:
-    """The 2 titles igalhub's independent review flagged as NOT garbage — a filter that's too
+    """The 2 titles the user's independent review flagged as NOT garbage — a filter that's too
     broad is the real risk here (per ILS-052's own scope), so these must survive untouched."""
     assert _is_nav_text("Integration Engineer") is False
     assert _is_nav_text("Data") is False

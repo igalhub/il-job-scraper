@@ -2,7 +2,7 @@
 
 **Status:** Accepted — Option C (2026-07-23)
 **Date:** 2026-07-23
-**Deciders:** igalhub (final call), Cowork (drafted), Claude Code (will implement whichever option is chosen)
+**Deciders:** the user (final call), Cowork (drafted), Claude Code (will implement whichever option is chosen)
 
 ## Context
 
@@ -171,7 +171,7 @@ regardless of which discovery approach is chosen long-term.
 
 ## Action Items
 
-1. [x] igalhub decides between Option B and Option C — **Option C chosen, 2026-07-23.**
+1. [x] The user decides between Option B and Option C — **Option C chosen, 2026-07-23.**
 2. [x] Priority-order change scoped as its own ticket — **ILS-049**, opened in `docs/TICKETS.md`
    (requires a `/qa-gate`, dedup logic). **Merged to `main`, 2026-07-23.**
 3. [x] Probe-tool CLI command scoped as its own ticket — **ILS-050**, opened in `docs/TICKETS.md`.

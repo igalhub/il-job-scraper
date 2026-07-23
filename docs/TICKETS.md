@@ -295,7 +295,7 @@ before the repo goes public.
 
 **Acceptance criteria:**
 - [x] MIT license file added at repo root
-- [x] Copyright line: "Copyright (c) 2026 igalhub"
+- [x] Copyright line: "Copyright (c) 2026 the user"
 - [x] No other files changed
 
 ---
@@ -309,7 +309,7 @@ before the repo goes public.
 This ticket is not delegatable — the same process that could have introduced a
 leak is poorly positioned to catch it.
 
-**Checklist (performed by igalhub, not Claude):**
+**Checklist (performed by the user, not Claude):**
 - [x] `git log --all --full-history -- .env` returns nothing
 - [x] `git log --all --full-history -- "data/*.db"` returns nothing
 - [x] `git log --all --full-history -- "analyses/"` returns nothing
@@ -795,7 +795,7 @@ for either Fiverr or SentinelOne).
 whether to wire the DB state into eligibility so repeated real failures eventually and
 automatically skip a company, or retire `consecutive_failures` to a pure reporting signal (it's
 already surfaced in the ILS-012 dashboard) that a human acts on manually via `set-scraper`. Not
-decided here — igalhub's explicit call needed, same pattern as ILS-025.
+decided here — the user's explicit call needed, same pattern as ILS-025.
 
 ---
 
@@ -989,7 +989,7 @@ because of an unconfigured path" from "the actual scrape/score/store pipeline br
 digging into the journal every time.
 
 **Resolution (2026-07-22):** scoping decision — no dedicated backup drive is actually in use
-(igalhub confirmed), so rather than configuring `backup.path` to point at a real drive, the fix was
+(the user confirmed), so rather than configuring `backup.path` to point at a real drive, the fix was
 to remove the placeholder override entirely and let `main.py`'s `backup()` fall through to its
 own existing, already-correct default (`Path.home() / ".il-job-scraper-backup"`, line ~156). The
 "real fix" here was deletion, not new config — the code path was fine all along; only the
@@ -1038,9 +1038,9 @@ hardcodes ASCII (`_normalize_header_value()` in `httpx/_models.py`: `value.encod
 "ascii")` — a literal, not locale-driven), which is what actually throws, while *constructing*
 the outgoing request — before any bytes ever reached Firecrawl's servers. Firecrawl had never
 been successfully called even once, including during the 2026-07-22 incident run; at the time
-this was diagnosed, igalhub had never actually signed up for Firecrawl.
+this was diagnosed, the user had never actually signed up for Firecrawl.
 
-**Resolution:** igalhub signed up for Firecrawl's free tier (1,000 credits/month) and configured a
+**Resolution:** the user signed up for Firecrawl's free tier (1,000 credits/month) and configured a
 real key in `.env`, restoring the originally-designed third-tier fallback (`docs/SPEC.md`'s
 strategy: Playwright → httpx+BS4 → Firecrawl → skip) instead of just disabling it. An initial
 "disable Firecrawl rather than configure a real key" decision (clearing `.env`'s
@@ -1188,7 +1188,7 @@ reading, not on tests that would catch a future regression. Five items, in scope
       pattern (see ILS-030's `test_digest_flags_degraded_companies`) to assert the real captured
       outgoing text has the dangerous characters escaped — 3 new tests
 - [x] Audit of `is_available()`-equivalent functions completed and documented above (see
-      Background item 4) — shared-helper implementation explicitly gated on igalhub's sign-off, not
+      Background item 4) — shared-helper implementation explicitly gated on the user's sign-off, not
       bundled into this ticket's default scope; a hardening test added for the existing
       `mcp/firecrawl.py::is_available()` regardless of that decision (1 new test — pins the
       known-gap behavior explicitly so a future fix is a visible, deliberate diff here)
@@ -1202,7 +1202,7 @@ reading, not on tests that would catch a future regression. Five items, in scope
       `log_scrape_error()`'s exception-only logging) was temporarily broken, confirmed the
       relevant new test(s) failed with a clear message, restored, confirmed green again — see
       QA-gate findings recorded separately for full evidence
-- [x] Item 4's shared-helper design — **split into ILS-038**, per igalhub's explicit decision
+- [x] Item 4's shared-helper design — **split into ILS-038**, per the user's explicit decision
       (defer, don't bundle); only the hardening test against the existing
       `mcp/firecrawl.py::is_available()` instance shipped in this ticket
 
@@ -1310,11 +1310,11 @@ it's trusted to gate anything.
 - Harden just the 3 known instances, or make this a systematic pattern applied to all API-key
   reads going forward?
 
-**Hard constraint:** no implementation until an explicit plan-gate with igalhub — this is a real
+**Hard constraint:** no implementation until an explicit plan-gate with the user — this is a real
 production-code change touching startup validation, requires a full `/qa-gate` per `CLAUDE.md`'s
 own scoped QA-pass default.
 
-**Plan-gate resolved (2026-07-23, igalhub's decisions):**
+**Plan-gate resolved (2026-07-23, the user's decisions):**
 - **Match strategy:** exact-match only, against the fixed list of known `.env.example` placeholder
   strings (`your_token_here`, `your_key_here`, `your_bot_token_here`, `your_chat_id_here`) — no
   substring/prefix heuristic, to eliminate any risk of false-positiving on a real key.
@@ -1439,7 +1439,7 @@ conversion) or to any other notification function.
 (confirmed: `run()`'s gathered tasks only include `_run_greenhouse()` and `_run_lever()`). Zero
 real usage, zero DB rows with `source='alljobs'` or `source='drushim'` ever written.
 
-**Decision (igalhub, 2026-07-23): fully remove this dead code, rather than leave it as unused
+**Decision (the user, 2026-07-23): fully remove this dead code, rather than leave it as unused
 infrastructure.** Different call than ILS-034 made for Lever, which stays as harmless-but-present
 infrastructure since it might get a real candidate later — AllJobs/Drushim get no such
 benefit-of-the-doubt: implemented, never wired in, no plan to wire them in.
@@ -1507,13 +1507,13 @@ not rewritten.
 **Status:** DONE
 **Priority:** P2
 
-**Background:** roster was fixed at 42 companies. igalhub asked to enlarge it with real, current,
+**Background:** roster was fixed at 42 companies. The user asked to enlarge it with real, current,
 valuable Israeli hi-tech companies ("most valuable / scrappable"). Researched via web search
 (2026-07-23) and cross-checked against the existing 42-name list in `config/companies.yaml` to
 exclude duplicates (Cato Networks, Transmit Security, and Lightricks were already present and are
 excluded from this batch).
 
-**Candidates (igalhub-approved set — the "8 unicorns" option, multinationals with harder-to-scrape
+**Candidates (user-approved set — the "8 unicorns" option, multinationals with harder-to-scrape
 global career portals were explicitly declined):**
 StarkWare Industries, Moon Active, DriveNets, Hibob, Earnix, Next Silicon, StoreDot, Decart.
 
@@ -1536,12 +1536,12 @@ rather than a large generic global Workday-style portal with heavy location filt
    per the existing convention, e.g. `# Workday ATS`).
 4. For each newly added company, run `python main.py run --company "<name>"` (already
    allow-listed) to confirm it scrapes without error before declaring the entry good — a company
-   that can't be verified this way should be flagged back to igalhub, not silently added anyway.
+   that can't be verified this way should be flagged back to the user, not silently added anyway.
 5. Update `docs/SPEC.md`'s changelog with a new version entry and `docs/TICKETS.md`'s status
    table.
 
 **Not in scope:** the 4-multinational alternative set (NVIDIA/Google/Microsoft/Applied Materials
-Israel) — explicitly declined by igalhub in favor of the unicorn set; scraper-code changes — this
+Israel) — explicitly declined by the user in favor of the unicorn set; scraper-code changes — this
 ticket only adds config entries, using the pipeline's existing scraping strategies as-is.
 
 **Verification tier:** self-verification (config-only change, no DB schema/write-path change) —
@@ -1573,7 +1573,7 @@ unscrapable Workday portals, each with an inline comment recording what was actu
 All garbage rows deleted from the local DB before commit. **Not verified this session:** the
 `linkedin_only` path's actual output, since LinkedIn scraping is currently disabled in this
 environment (Apify limit reached) — only the slugs' existence was confirmed, not that scraping
-them surfaces real jobs for these companies — igalhub's explicit decision was to merge anyway (these
+them surfaces real jobs for these companies — the user's explicit decision was to merge anyway (these
 8 sit at zero results until LinkedIn scraping is re-enabled per ILS-029, no risk in the meantime).
 Full test suite unaffected (347 passing, no test changes — config-only). Merged to `main` via
 `--no-ff` from `feature/ils-041-expand-roster` (`e9aa335`).
@@ -1585,7 +1585,7 @@ Full test suite unaffected (347 passing, no test changes — config-only). Merge
 **Status:** DONE
 **Priority:** P2
 
-**Background:** surfaced 2026-07-23 when igalhub received 7 near-identical "Run complete" Telegram
+**Background:** surfaced 2026-07-23 when the user received 7 near-identical "Run complete" Telegram
 digests within a 2-minute window (12:15–12:17), each showing plausible-but-confusing per-run
 job/source counts and the recurring degraded-company flag for Armis. Root cause traced directly
 (not guessed) to `agents/orchestrator.py:236-237`:
@@ -1607,7 +1607,7 @@ confirmation precisely because it "hits Apify + Claude API, costs money").
 scoped runs did not create duplicate DB rows. This is purely a notification-noise / cost-hygiene
 issue, not a correctness bug.
 
-**Decision (igalhub, 2026-07-23):** suppress the Telegram digest specifically when `--company` is
+**Decision (the user, 2026-07-23):** suppress the Telegram digest specifically when `--company` is
 used. Full/scheduled runs (bare `run`, `run --dashboard`) keep sending digests exactly as today —
 no change to production notification behavior. Considered and rejected: an opt-out
 `--no-notify` flag (same "must remember to use it" failure shape as the ILS-033 placeholder bug
@@ -1655,7 +1655,7 @@ mutation-testing rigor as required. Merged to `main` via `--no-ff` from
 follow-up fix ticket(s) below, not yet opened)
 **Priority:** P1
 
-**Background:** surfaced 2026-07-23 while answering igalhub's "why don't I see positions" question.
+**Background:** surfaced 2026-07-23 while answering the user's "why don't I see positions" question.
 Direct DB inspection (`data/il-job-scraper.db`, 513 total jobs) found this is not isolated to
 ILS-041's 8 new companies — it's hitting a real chunk of the existing 42-company roster too, and
 in several cases is producing zero usable signal at all.
@@ -1695,7 +1695,7 @@ respectively) — worth including as a "what does working look like" reference p
 investigation.
 
 **Why this matters beyond noise:** these zero-score garbage rows still count toward the
-`careers_page: N` digest line and `"N new jobs found"` headline, which is part of why igalhub
+`careers_page: N` digest line and `"N new jobs found"` headline, which is part of why the user
 perceived "no positions" despite real jobs existing underneath — the signal is real but diluted,
 and for the 10 fully-broken companies there's no signal at all currently reaching the digest or
 `diff`/`dashboard` output.
@@ -1713,12 +1713,12 @@ and for the 10 fully-broken companies there's no signal at all currently reachin
    share the same root cause as the fully-broken companies or are a separate, smaller-impact issue.
 5. Do NOT fix anything yet — this ticket's output is a diagnosis + a recommended fix approach
    (per-company selector fixes, like ILS-031/035, vs. a generic hardening of the shared extraction
-   strategy that would benefit all `scraper: full` companies at once) for igalhub's decision, same
+   strategy that would benefit all `scraper: full` companies at once) for the user's decision, same
    pattern as ILS-028/ILS-030's investigation-then-decision structure.
 
 **Not in scope:** the separate, already-understood finding that no `careers_page` job currently
 scores ≥ 0.7 (the instant-alert threshold) — that's a scoring-calibration question, not a
-scraping-quality bug, and is a candidate for its own ticket if igalhub wants it addressed. Fixing any
+scraping-quality bug, and is a candidate for its own ticket if the user wants it addressed. Fixing any
 of the diagnosed bugs — that's a follow-up ticket once this investigation's findings are reviewed.
 
 **Investigated (2026-07-23) — live-verified via Playwright/httpx against the real sites, plus
@@ -1819,7 +1819,7 @@ used throughout this ticket's own diagnosis is **not a reliable signal of "real 
 without also checking title content directly, as done throughout this investigation. Worth its own
 follow-up (see recommendation 4 below).
 
-**Recommended fix-approach split, for igalhub's decision:**
+**Recommended fix-approach split, for the user's decision:**
 1. **Cluster A (Wiz, eToro, Kaltura, SimilarWeb, Aqua Security, JFrog-partial) + Sisense's dropped-job
    bug + the universally-empty `location_raw`:** recommend hardening the **shared generic
    extraction strategy** (`_extract_jobs_from_html`'s selector sets and `_anchor_title()`'s
@@ -1839,7 +1839,7 @@ follow-up (see recommendation 4 below).
    ever be judged by `relevance_score` alone rather than also checking title shape.
 
 No fix implemented here, per this ticket's investigation-only charter — see whichever follow-up
-ticket(s) igalhub opens for the actual fix.
+ticket(s) the user opens for the actual fix.
 
 ---
 
@@ -1861,7 +1861,7 @@ exact file path yourself, don't assume). Two concrete defects:
    text IS the title with no nesting (`<div class="position">Manager, Information
    Technology</div>`), so the job is silently dropped and a nav-anchor fallback fires instead.
 
-**Decision (igalhub, 2026-07-23):** fix as one shared hardening pass, not per-company patches — one
+**Decision (the user, 2026-07-23):** fix as one shared hardening pass, not per-company patches — one
 architectural gap recurring on every company (ILS-041 hit it immediately on 8 new ones), so a
 generic fix has far more leverage than repeating ILS-031/035's per-company pattern here.
 
@@ -2021,7 +2021,7 @@ they live on the page — are not being found by the current extraction at all. 
    run, separate from the testimonial-card question) — test with a longer wait or
    `wait_for_selector` against whatever the real job-listing container turns out to be, and report
    whether that resolves it.
-4. Do NOT implement a fix — diagnosis and a recommended approach only, for igalhub's decision, same
+4. Do NOT implement a fix — diagnosis and a recommended approach only, for the user's decision, same
    as every prior investigation ticket this session.
 
 **Verification tier:** N/A — investigation only, no code change.
@@ -2061,7 +2061,7 @@ Innovid) — `agents/job_boards_agent.py` already calls `scrapers/greenhouse.py:
 company with this field set, entirely bypassing the fragile client-side-JS-rendering path that
 `careers_agent.py`'s generic strategy depends on.
 
-**Recommended fix approach, for igalhub's decision:** add `greenhouse_slug: sisense` to Sisense's
+**Recommended fix approach, for the user's decision:** add `greenhouse_slug: sisense` to Sisense's
 entry in `config/companies.yaml` — a one-line config change using an already-built, already-tested
 mechanism, not new scraping code. This is a fundamentally different (and much simpler) fix than
 anything ILS-044 built, since it sidesteps the client-side-rendering problem entirely rather than
@@ -2139,7 +2139,7 @@ geo-filter (`_is_israel_location`) correctly passes 4/5 postings, and every item
 into a `JobPosting` (title/location/URL all correct) when the role filter is bypassed in a scratch
 test. This confirms the fetch→parse→geo-filter pipeline is fully functional — the 0-job result is
 solely the (correct) role filter rejecting non-matching postings on today's board content, and
-real DevOps-relevant postings (like the ones igalhub's own independent check saw) will flow through
+real DevOps-relevant postings (like the ones the user's own independent check saw) will flow through
 correctly whenever the board has one live.
 
 Full suite: 367 passing, unaffected (config-only, no test changes). Merged to `main` via `--no-ff`
@@ -2155,7 +2155,7 @@ prescribed `--company` smoke test, which doesn't exercise this path (see correct
 fix ticket(s) not yet opened)
 **Priority:** P1
 
-**Background:** raised by igalhub 2026-07-23 after the ILS-043→046 chain: nearly every scraping-
+**Background:** raised by the user 2026-07-23 after the ILS-043→046 chain: nearly every scraping-
 precision bug this session resolved cleanly the moment a company turned out to have a real,
 structured ATS board underneath (Sisense just now via Greenhouse; 5 others already configured).
 The structured-API sources (LinkedIn, Greenhouse, Lever) have been reliable all session — it's
@@ -2187,7 +2187,7 @@ actually run a real Greenhouse, Lever, Ashby, or Comeet board.
 3. Produce a clear count: how many of the 31 have a real, live ATS board vs. how many genuinely
    have no structured source and depend entirely on generic scraping working correctly.
 4. Do NOT implement anything — no slug backfills, no architecture change. This ticket's output is
-   the real numbers, for igalhub's actual decision: (a) if the number is small, this is just more
+   the real numbers, for the user's actual decision: (a) if the number is small, this is just more
    config backfill work, same shape as ILS-046, ticket-by-ticket; (b) if the number is large, it's
    worth a real architecture conversation — e.g. auto-probing for a known ATS at scrape time
    instead of relying on manually-discovered slugs, or reordering source priority so a confirmed
@@ -2255,7 +2255,7 @@ essentially half.** Counting only Greenhouse/Lever/Ashby (excluding Comeet, sinc
 public API this pipeline could query the same way): 18 of 37 (49%) have a directly queryable
 structured board.
 
-**My read on the two directions, for igalhub's decision:** the data supports a real architecture
+**My read on the two directions, for the user's decision:** the data supports a real architecture
 change over continued ticket-by-ticket config backfill. Half the roster having a real board isn't
 a handful of stragglers to patch one at a time (ILS-046's shape) — it's close to a coin flip
 across the *entire* roster, and the one clear example caught here (Taboola) shows the current
@@ -2308,7 +2308,7 @@ Greenhouse/Lever-confirmed companies' entries in `config/companies.yaml`, keepin
 as-is (established precedent from ILS-046 and the 6 pre-existing entries). For the 4 Ashby-only
 hits, do not add a slug field that nothing reads — instead flag them explicitly in this ticket's
 own completion notes as "confirmed real board, no scraper support yet" so the information isn't
-lost, and note it as a candidate for a future Ashby-scraper ticket if igalhub wants it.
+lost, and note it as a candidate for a future Ashby-scraper ticket if the user wants it.
 
 **Scope:** config-only for the 8 Greenhouse/Lever companies. No new scraping code.
 
@@ -2526,7 +2526,7 @@ design): `score_jobs()` defaults a job to `0.5` when its `job_id` is missing fro
 a partial match" — but nothing downstream (the digest's job counts, `diff`, `dashboard`'s
 `--score-min` filter) currently distinguishes the two.
 
-**Why this matters:** this was the direct cause of igalhub's original "I don't see real positions"
+**Why this matters:** this was the direct cause of the user's original "I don't see real positions"
 confusion this session — some of what looked like plausible signal in the DB was actually
 undifferentiated fallback noise, not real Claude judgment, and this ticket's own predecessor
 investigations (ILS-043/047) had to work around it by checking title content directly rather than
@@ -2542,7 +2542,7 @@ hits the same confound.
    be handled differently — e.g. a missing single `job_id` within an otherwise-successful batch is
    a different failure mode than a whole batch failing, and may deserve different treatment (retry
    vs. flag vs. accept).
-3. Assess options for igalhub's decision: (a) mark fallback-scored jobs distinctly in the DB (e.g. a
+3. Assess options for the user's decision: (a) mark fallback-scored jobs distinctly in the DB (e.g. a
    `score_is_fallback` flag) so downstream consumers (digest, `diff`, `dashboard`) can exclude or
    visually distinguish them rather than silently blending them with genuine scores; (b) retry
    failed/missing jobs once before falling back, rather than accepting `0.5` immediately; (c) leave
@@ -2570,7 +2570,7 @@ real jobs losing their score** — `"Skip to main content"`, `"Skip to Footer"`,
 department-filter labels (`"Engineering & Technology"`, `"Marketing & Growth"`), and literal
 markdown image-alt-text fragments (`"![career_page_positions-general"`) — all from Taboola's and
 Outbrain's `careers_page` scrapes, live as recently as today (2026-07-23 05:01:24). **Correction
-(caught in igalhub's independent review of this ticket, before merge): the other 2 of the 22 do NOT
+(caught in the user's independent review of this ticket, before merge): the other 2 of the 22 do NOT
 fit that description** — `"Integration Engineer"` (SimilarWeb) reads like a real job title, and
 `"Data"` (Lightricks) is genuinely ambiguous, not garbage. This doesn't change the underlying
 conclusion (20/22 are still clearly garbage, still the same root cause), but the earlier draft's
@@ -2661,7 +2661,7 @@ ILS-049's ATS-priority fix can't rescue Taboola's case here specifically, since 
 `job_url`s that never collide with Taboola's real Greenhouse-sourced URLs — they're a separate row
 entirely, not competing for the same slot.
 
-**Decision (igalhub, 2026-07-23):** both of ILS-051's recommended fixes, together.
+**Decision (the user, 2026-07-23):** both of ILS-051's recommended fixes, together.
 
 **Scope — two parts:**
 
