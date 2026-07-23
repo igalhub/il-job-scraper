@@ -42,11 +42,13 @@ companies:
   - name: Cloudinary
     careers_url: https://cloudinary.com/careers
     linkedin_slug: cloudinary
+    lever_slug: cloudinary
     scraper: full
 
   - name: WalkMe
     careers_url: https://www.walkme.com/careers
     linkedin_slug: walkme
+    lever_slug: walkme
     scraper: full
 
   - name: SimilarWeb
@@ -58,6 +60,7 @@ companies:
   - name: Payoneer
     careers_url: https://www.payoneer.com/about/careers
     linkedin_slug: payoneer
+    greenhouse_slug: payoneer
     scraper: full
 
   - name: eToro
@@ -89,11 +92,13 @@ companies:
   - name: JFrog
     careers_url: https://jfrog.com/careers
     linkedin_slug: jfrog
+    greenhouse_slug: jfrog
     scraper: full
 
   - name: Cato Networks
     careers_url: https://www.catonetworks.com/careers
     linkedin_slug: cato-networks
+    greenhouse_slug: catonetworks
     scraper: full
 
   - name: Aqua Security
@@ -119,6 +124,7 @@ companies:
   - name: LivePerson
     careers_url: https://www.liveperson.com/company/careers
     linkedin_slug: liveperson
+    greenhouse_slug: liveperson
     scraper: full
 
   - name: ironSource
@@ -129,6 +135,7 @@ companies:
   - name: AppsFlyer
     careers_url: https://www.appsflyer.com/company/careers
     linkedin_slug: appsflyer
+    greenhouse_slug: appsflyer
     scraper: full
 
   - name: Outbrain
@@ -139,6 +146,7 @@ companies:
   - name: Taboola
     careers_url: https://www.taboola.com/careers
     linkedin_slug: taboola
+    greenhouse_slug: taboola
     scraper: full
 
   - name: Redis Labs
