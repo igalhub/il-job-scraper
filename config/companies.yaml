@@ -213,3 +213,43 @@ companies:
     careers_url: https://www.synamedia.com/careers
     linkedin_slug: synamedia
     scraper: full
+
+  - name: StarkWare Industries
+    careers_url: https://starkware.co/careers/
+    linkedin_slug: starkware
+    scraper: linkedin_only   # full-scrape returns nav junk ("Careers", "Talk to Us"), empty location_raw (ILS-041)
+
+  - name: Moon Active
+    careers_url: https://www.moonactive.com/careers/
+    linkedin_slug: moon-active
+    scraper: linkedin_only   # full-scrape returns nav junk ("Careers"), empty location_raw (ILS-041)
+
+  - name: DriveNets
+    careers_url: https://drivenets.com/careers/
+    linkedin_slug: drivenets
+    scraper: linkedin_only   # full-scrape returns nav junk ("Careers", "open positions"), empty location_raw (ILS-041)
+
+  - name: Hibob
+    careers_url: https://www.hibob.com/careers/
+    linkedin_slug: hibob
+    scraper: linkedin_only   # full-scrape returns nav junk as titles, empty location_raw (ILS-041)
+
+  - name: Earnix
+    careers_url: https://earnix.com/our-story/careers/
+    linkedin_slug: earnix
+    scraper: linkedin_only   # full-scrape returns filter-menu chrome (country/dept names) as titles, empty location_raw (ILS-041)
+
+  - name: Next Silicon
+    careers_url: https://www.nextsilicon.com/careers/
+    linkedin_slug: nextsilicon
+    scraper: linkedin_only   # full-scrape returns nav junk ("CAREERS", "MORE INFO"), empty location_raw (ILS-041)
+
+  - name: StoreDot
+    careers_url: https://www.store-dot.com/careers
+    linkedin_slug: storedot
+    scraper: linkedin_only   # full-scrape returns nav junk ("submit your cv", "Positions", "Values"), empty location_raw (ILS-041)
+
+  - name: Decart
+    careers_url: https://jobs.ashbyhq.com/decart-ai
+    linkedin_slug: decart-ai
+    scraper: linkedin_only   # full-scrape: all 3 strategies returned 0 jobs from Ashby board (ILS-041, flagged for review)
