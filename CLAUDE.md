@@ -186,6 +186,15 @@ and `agents/enrichment_agent.py`'s `ANTHROPIC_API_KEY` read now all route throug
 boundary: exact-match does not catch a placeholder with a trailing comment appended (the literal
 shape above) — a deliberate trade-off for zero false-positive risk on real keys, not an oversight.
 
+**`python main.py run --company "<name>"` only exercises the careers_page agent** — it does NOT
+touch LinkedIn or Greenhouse/Lever regardless of what's configured for that company.
+`agents/orchestrator.py`'s linkedin and boards branches both gate on `if not single_company`, so a
+company's `greenhouse_slug`/`lever_slug` is silently never read during a `--company` run. Confirmed
+both by code and empirically (ILS-046, 2026-07-23): SimilarWeb has had a working `greenhouse_slug`
+since ILS-034 and has zero `greenhouse`-source rows in the DB, ever. To verify a Greenhouse/Lever
+config change, call the scraper module directly (e.g. `scrapers/greenhouse.py::scrape()`) or use
+`python main.py run --agent boards` without `--company`.
+
 ## Key File Locations
 
 | What | Where |

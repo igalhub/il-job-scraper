@@ -2079,7 +2079,7 @@ No fix implemented here, per this ticket's investigation-only charter.
 
 ### ILS-046 — Add greenhouse_slug: sisense (fix for ILS-045's finding)
 
-**Status:** TODO (implemented on branch, awaiting merge)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** ILS-045 found Sisense's careers page ships an empty `<div
@@ -2111,11 +2111,11 @@ inspecting actual stored rows before declaring done.
 - [x] Smoke-tested — **see correction below: `--company` cannot exercise this path at all**;
       verified the real mechanism a different way instead
 - [x] Full test suite passes, unaffected (config-only)
-- [ ] Merged to `main`
+- [x] Merged to `main`
 
-**Developer implementation status (2026-07-23, on branch `fix/ils-046-sisense-greenhouse-slug`,
-NOT merged) — one correction to this ticket's own prescribed verification method, found during
-implementation:** `greenhouse_slug: sisense` added, `scraper: full` unchanged. Re-verified live
+**Implementation status (2026-07-23, merged to `main`) — one correction to this ticket's own
+prescribed verification method, found during implementation:** `greenhouse_slug: sisense` added,
+`scraper: full` unchanged. Re-verified live
 before committing: the Greenhouse API still resolves (200 OK, 5 current postings).
 
 **This ticket's own smoke-test instruction (`python main.py run --company "Sisense"`) cannot
@@ -2142,7 +2142,10 @@ solely the (correct) role filter rejecting non-matching postings on today's boar
 real DevOps-relevant postings (like the ones igalhub's own independent check saw) will flow through
 correctly whenever the board has one live.
 
-Full suite: 367 passing, unaffected (config-only, no test changes). Pushed to branch; not merged.
+Full suite: 367 passing, unaffected (config-only, no test changes). Merged to `main` via `--no-ff`
+from `fix/ils-046-sisense-greenhouse-slug` (`4326227`). Verification method actually used: direct
+`scrapers/greenhouse.py::scrape()` call + layer-by-layer check, not the ticket's originally-
+prescribed `--company` smoke test, which doesn't exercise this path (see correction above).
 
 ---
 
@@ -2194,4 +2197,4 @@ Full suite: 367 passing, unaffected (config-only, no test changes). Pushed to br
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
 | ILS-044 | Harden shared careers_page extraction strategy | DONE |
 | ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | DONE (investigation only) |
-| ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | TODO |
+| ILS-046 | Add greenhouse_slug: sisense (fix for ILS-045's finding) | DONE |
