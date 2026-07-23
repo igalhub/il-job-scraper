@@ -1649,6 +1649,79 @@ mutation-testing rigor as required. Merged to `main` via `--no-ff` from
 
 ---
 
+### ILS-043 — Investigate careers_page scraping data quality across the existing roster (nav/UI chrome scraped as fake job titles)
+
+**Status:** TODO
+**Priority:** P1
+
+**Background:** surfaced 2026-07-23 while answering igalhub's "why don't I see positions" question.
+Direct DB inspection (`data/il-job-scraper.db`, 513 total jobs) found this is not isolated to
+ILS-041's 8 new companies — it's hitting a real chunk of the existing 42-company roster too, and
+in several cases is producing zero usable signal at all.
+
+Of 16 companies with any `careers_page` rows, **10 have zero jobs scoring above 0.3** (i.e. every
+row Claude scored is effectively noise): Sisense, Cellebrite, ironSource, Radware, monday.com,
+JFrog, Aqua Security (see caveat below), Transmit Security, Perion, Kaltura. Sample titles show
+the exact same failure shape ILS-024/ILS-031 diagnosed for Aqua Security — nav/menu/marketing
+chrome extracted as a job title, e.g.: Sisense → `"View all open roles"`, `"Career"`,
+`"Customer care"`, `"People"`; ironSource → `"See open positions"`, `"Work with us"`, `"Unity
+cares"`; Radware → `"@RadwareJobs"`, `"RadwareCareers"`, `"“Radware Innovation Center”
+(RIC)"`; Cellebrite → `"Solutions"`, `"Analyst"`, `"Examiners"`; JFrog → `"R&D"`, `"Sales"`,
+`"Strategy"`; Transmit Security → `"Back to Careers"`. `location_raw` is empty on every one of
+these rows.
+
+**Confirmed live (current code), not just historical debt:** Sisense's and Cellebrite's rows are
+both from the most recent run (`scraped_at` 2026-07-23 05:01:25) — this is today's live scraper
+output, not stale pre-fix data sitting around. Radware's is from 2026-07-22 19:13:34, also recent.
+ironSource/JFrog/Transmit Security's rows are older (07-12, 06-30 respectively) and need a fresh
+live re-check before assuming they're still broken today — `INSERT OR IGNORE` dedup means a
+company that hasn't produced a *new* garbage URL recently won't show up with a fresh timestamp
+even if it's still broken, so "old timestamp" isn't proof of "fixed."
+
+**Aqua Security caveat — checked directly, likely NOT still broken:** its most recent row (id 456,
+`scraped_at` 2026-07-22 20:19:24) is `"Senior Security Researcher"` — a correctly-extracted real
+title, consistent with ILS-031/ILS-035's fix working. Aqua's zero-scoring/garbage rows in the DB
+are older (id 447 from 19:13 the same day, id 423 from 07-16, id 282 from 06-25 — the last one
+is literally the pre-ILS-020 full-blurb-concatenation shape ILS-024 first diagnosed). Read as
+historical rows never purged, not a live regression — but flagging for confirmation rather than
+quietly excluding, since id 447 (19:13, same day as the good extraction at 20:19) is close enough
+in time to be worth a second look, not dismissed outright.
+
+**Partial/mixed companies (real signal exists, but diluted by chrome):** SimilarWeb (44 rows, 17
+zero-score, only 5 plausible), Wiz (28 rows, 14 zero-score, 2 plausible), eToro (16 rows, 9
+zero-score, 3 plausible). Taboola and Outbrain, by contrast, look clean (17/23 and 3/3 plausible
+respectively) — worth including as a "what does working look like" reference point during
+investigation.
+
+**Why this matters beyond noise:** these zero-score garbage rows still count toward the
+`careers_page: N` digest line and `"N new jobs found"` headline, which is part of why igalhub
+perceived "no positions" despite real jobs existing underneath — the signal is real but diluted,
+and for the 10 fully-broken companies there's no signal at all currently reaching the digest or
+`diff`/`dashboard` output.
+
+**Scope — investigation only, same charter as ILS-024 (no fix implemented here):**
+1. For each of the 10 fully-broken companies, live-inspect the real DOM (Playwright, same method
+   as ILS-024/031/035) to determine the actual selector/extraction bug — confirm whether it's the
+   same root-cause shape across companies (generic extraction strategy grabbing nav/menu anchors)
+   or genuinely different per-site issues requiring separate fixes.
+2. Re-verify ironSource/JFrog/Transmit Security live (not from stale DB rows) to confirm current
+   status before scoping any fix.
+3. Re-check Aqua Security's id-447 row specifically — confirm it's explained (e.g. a different job
+   card shape on the page, a race/retry artifact) rather than silently assumed historical.
+4. For the 3 partial/mixed companies (SimilarWeb, Wiz, eToro), determine whether the garbage rows
+   share the same root cause as the fully-broken companies or are a separate, smaller-impact issue.
+5. Do NOT fix anything yet — this ticket's output is a diagnosis + a recommended fix approach
+   (per-company selector fixes, like ILS-031/035, vs. a generic hardening of the shared extraction
+   strategy that would benefit all `scraper: full` companies at once) for igalhub's decision, same
+   pattern as ILS-028/ILS-030's investigation-then-decision structure.
+
+**Not in scope:** the separate, already-understood finding that no `careers_page` job currently
+scores ≥ 0.7 (the instant-alert threshold) — that's a scoring-calibration question, not a
+scraping-quality bug, and is a candidate for its own ticket if igalhub wants it addressed. Fixing any
+of the diagnosed bugs — that's a follow-up ticket once this investigation's findings are reviewed.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -1694,3 +1767,4 @@ mutation-testing rigor as required. Merged to `main` via `--no-ff` from
 | ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | DONE |
 | ILS-041 | Expand company roster: add 8 Israeli unicorns not currently tracked | DONE |
 | ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
+| ILS-043 | Investigate careers_page scraping data quality across the existing roster | TODO |
