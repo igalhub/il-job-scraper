@@ -2513,7 +2513,7 @@ triggered the whole investigation).
 
 ### ILS-051 — Investigate scoring-fallback reliability (the `~0.5` default-score finding)
 
-**Status:** TODO
+**Status:** DONE (investigation only)
 **Priority:** P2
 
 **Background:** ILS-043's investigation found `relevance_score` isn't a reliable signal of "real
@@ -2552,6 +2552,89 @@ hits the same confound.
 
 **Not in scope:** any change to the scoring model itself (Haiku vs. Sonnet — already tracked
 separately via the scheduled 2026-08-22 review) or the scoring prompt/criteria.
+
+**Investigation findings (2026-07-23, branch `investigate/ils-051-scoring-fallback`):**
+
+**The headline 55% number is misleading — it's dominated by one stale legacy batch, not current
+pipeline behavior.** Of all 517 jobs in the real production DB (`data/il-job-scraper.db`,
+confirmed the correct DB — `data/jobs.db` is empty/dead), 286 (55%) sit at exactly `0.5`. But 238
+of those 286 were all scraped on a single day, **2026-06-17**, and every one of them has
+`company_id IS NULL` — the exact signature `CLAUDE.md` already documents for the pre-fix
+`seed_companies()` bug (jobs written before that call was added to the top of `orchestrator.run()`).
+**Excluding that one stale legacy batch, the real current-pipeline rate is 22 of 249 jobs (8.8%)**
+scraped since 2026-06-25, all `company_id` populated correctly (0 NULLs) — a dramatically
+different picture than the raw headline number.
+
+**Of those 22 real, current 0.5-scored jobs, every single one is unambiguous nav-chrome/category
+garbage, not a real job losing its score** — `"Skip to main content"`, `"Skip to Footer"`,
+`"See Jobs"`, bare department-filter labels (`"Engineering & Technology"`, `"Marketing & Growth"`),
+and literal markdown image-alt-text fragments (`"![career_page_positions-general"`) — all from
+Taboola's and Outbrain's `careers_page` scrapes, live as recently as today (2026-07-23 05:01:24).
+This is the same known garbage-scraping problem from ILS-043/044/047 (Taboola's `careers_page`
+scrape was already documented as "100% nav-chrome garbage" — still true today, confirmed with
+fresh timestamped evidence), not a new scoring-fallback discovery on its own.
+
+**A clean control comparison rules out "Claude just scores everything at 0.5 sometimes":** a
+healthy batch of real job titles (SimilarWeb/Lightricks/Aqua/Cato, 2026-06-25 08:40:33, 36 jobs)
+shows a smooth, plausible gradient from `0.0` (Junior Dealer, Sales roles) to `0.78` (DevOps
+Infrastructure Engineer) — only 2/36 land at exactly `0.5` ("Integration Engineer", "Data"), both
+genuinely ambiguous titles sitting naturally in that gradient. Compare to the Taboola garbage batch
+at 2026-07-23 05:01:24 (batch_size 20, confirmed in `config/settings.yaml`): **20 of 21 items in
+that single batch are identically `0.5`**, with exactly one outlier scored a clean `0.0` — a
+completely different signature (a wall of identical values, not a gradient) far more consistent
+with a mechanical default than genuine varied per-item judgment.
+
+**Cannot fully distinguish the two fallback cases from current evidence — and this is itself the
+real finding.** Checked `errors.log` for the two real timestamps above (2026-07-23 05:01:24 and
+2026-06-25 08:40:33): **zero matching `Scoring API error` or `Score parse error` log lines**,
+ruling out the whole-batch-failure path for these specific batches (that path does log, clearly,
+and nothing fired). But the *other* fallback path — a single `job_id` missing from an otherwise-
+successful, otherwise-valid batch response (`score_map.get(str(idx), 0.5)`) — **logs absolutely
+nothing when it fires**, by design (it's a bare dict `.get()` default, no `logger` call at all).
+Given the batch overall succeeded (no error logged) yet 20/21 items collapsed to one value, the
+data is consistent with either: (a) Claude's own judgment, defaulting to a canonical "no signal"
+value when asked to score genuinely contentless garbage input (nothing in the scoring prompt tells
+it how to handle non-job text at all — the rubric assumes every input is a real job posting), or
+(b) the silent per-item fallback firing for most of that batch. **No way to tell which from what's
+currently stored or logged** — the raw Claude API response is never persisted anywhere, discarded
+immediately after parsing (only logged on the *error* paths, not the success path). This confirms
+the ticket's own suspicion: this gap is real, not hypothetical.
+
+**Do the two fallback cases warrant different treatment? Yes.** The whole-batch failure path
+(API error / JSON parse error) already logs clearly and is the more classically "retryable" case —
+a transient network blip or rate limit is exactly what a single retry is good at recovering from.
+The per-item missing-`job_id` case is different in kind: it might not be "failure" at all (Claude
+may have legitimately declined to score something with no real title), so blindly retrying could
+just reproduce the same result at extra cost; what it actually needs first is visibility (a log
+line), not necessarily a retry.
+
+**My read on the options, per this ticket's own request (matching ILS-047's "my read on the
+direction" framing):**
+
+The 8.8% current-rate number, and the fact that essentially all of it traces to nav-chrome garbage
+from 2 companies' `careers_page` scrapes rather than real jobs losing legitimate signal, points
+away from treating this primarily as an **enrichment-code** bug needing (a) a `score_is_fallback`
+DB flag or (b) a retry-before-fallback change. Both would help the batch-failure case, but neither
+fixes the actual problem visible in the data: garbage non-job titles are reaching the scorer at all
+— and notably, ILS-049's ATS-priority fix (confirmed board outranks `careers_page`) **does not
+rescue this**, because that fix only resolves *conflicts* when the same `job_url` appears from two
+sources; Taboola's fake garbage `job_url`s never collide with its real Greenhouse `job_url`s, so
+ILS-049's fix never gets a chance to apply here. The higher-leverage fix is upstream, in
+`careers_agent.py`'s title-quality filtering (extending `_is_nav_text()`/the existing title checks
+to catch `"Skip to ..."` phrases, bare department-filter labels, and markdown-artifact fragments
+like the ones found here) — stopping this garbage from ever reaching the scorer in the first
+place, which also saves the (small but nonzero) token cost of scoring it.
+
+Separately, and cheaply: adding a single `logger.debug`/`logger.info` line at the exact point
+`score_map.get(str(idx), 0.5)` fires (something the code doesn't do today, unlike its sibling
+batch-failure paths) would close the observability gap for good, letting any future audit like
+this one answer "was this a real fallback?" definitively instead of doing DB/log archaeology.
+This is a small, targeted addition — much smaller in scope than the ticket's original
+`score_is_fallback` DB-flag option — and doesn't require deciding anything about retries or
+scoring-prompt changes.
+
+No fix implemented here, per this ticket's investigation-only charter. Full suite unaffected —
+399 passing (no code changes made).
 
 ---
 
@@ -2608,4 +2691,4 @@ separately via the scheduled 2026-08-22 review) or the scoring prompt/criteria.
 | ILS-048 | Backfill 12 confirmed ATS slugs found by ILS-047 | DONE |
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
 | ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | DONE |
-| ILS-051 | Investigate scoring-fallback reliability (the ~0.5 default-score finding) | TODO |
+| ILS-051 | Investigate scoring-fallback reliability (the ~0.5 default-score finding) | DONE (investigation only) |
