@@ -338,6 +338,12 @@ async def score_jobs(jobs: list[JobPosting]) -> list[JobPosting]:
             scores: list[dict] = json.loads(raw)
             score_map = {s["job_id"]: float(s["score"]) for s in scores}
             for idx, job in enumerate(batch):
+                if str(idx) not in score_map:
+                    logger.info(
+                        "[enrichment] job_id %s missing from scoring response (batch %d) — "
+                        "falling back to 0.5 for %r",
+                        idx, i // batch_size, job.job_url,
+                    )
                 score = score_map.get(str(idx), 0.5)
                 score = max(0.0, min(1.0, score))
                 scored.append(job.model_copy(update={"relevance_score": score}))

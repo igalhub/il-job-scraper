@@ -2,6 +2,7 @@
 Unit tests for the Enrichment Agent: dedup, geo, seniority, rank_score, scoring fallback.
 """
 import json
+import logging
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, patch, MagicMock
@@ -617,3 +618,38 @@ async def test_score_jobs_maps_scores_back_by_array_index(
     assert result[0].relevance_score == 0.5  # missing index → graceful fallback, not misassigned
     assert result[1].title == "Job B"
     assert result[1].relevance_score == 0.95  # correctly mapped back by its own index
+
+
+@pytest.mark.asyncio
+async def test_score_jobs_logs_when_job_id_missing_from_response(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture,
+) -> None:
+    """ILS-052: the silent per-item fallback (score_map.get(str(idx), 0.5)) previously logged
+    nothing at all, unlike its sibling batch-failure paths — ILS-051's investigation couldn't
+    tell post-hoc whether a stored 0.5 was a real fallback or Claude's own judgment. Confirm the
+    new log line actually fires for the missing job_id, and does NOT fire for the one that scored
+    successfully."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+    class FakeMessages:
+        async def create(self, **kwargs):
+            return _FakeAnthropicResponse(json.dumps([{"job_id": "1", "score": 0.95}]))
+
+    class FakeClient:
+        def __init__(self, api_key: str) -> None:
+            self.messages = FakeMessages()
+
+    import anthropic
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", FakeClient)
+
+    jobs = [
+        make_job(job_url="https://acme.com/job/A", title="Job A"),
+        make_job(job_url="https://acme.com/job/B", title="Job B"),
+    ]
+    with caplog.at_level(logging.INFO, logger="agents.enrichment_agent"):
+        await score_jobs(jobs)
+
+    fallback_logs = [r for r in caplog.records if "missing from scoring response" in r.message]
+    assert len(fallback_logs) == 1
+    assert "https://acme.com/job/A" in fallback_logs[0].message
+    assert "https://acme.com/job/B" not in fallback_logs[0].message

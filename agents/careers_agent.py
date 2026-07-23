@@ -30,10 +30,24 @@ _NAV_EXACT = {
     "click here", "open role", "see more", "view position", "read more",
     "find out more", "join us", "view all jobs", "see all jobs",
     "all jobs", "all positions", "all openings", "explore jobs",
+    # Bare category/department-filter labels (ILS-051/052) — confirmed live on Taboola's and
+    # Outbrain's careers_page scrapes, landing at the scorer's 0.5 fallback score since they have
+    # no real signal to differentiate on. Exact-match only, same rationale as above: a real title
+    # is never *exactly* "Product" or "General" on its own (real titles are "Product Manager",
+    # "General Counsel", etc.) — substring matching here would risk catching real titles that
+    # happen to contain these words.
+    "see jobs", "2 positions", "business strategy", "content policy",
+    "data & analytics", "engineering & technology", "finance & legal",
+    "general", "marketing & growth", "office operations", "people & recruiting",
+    "product",
 }
 # Only these are safe as prefix matches — real titles never start with
 # these exact punctuated forms.
-_NAV_PREFIXES = {"apply →", "apply >", "apply »"}
+_NAV_PREFIXES = {
+    "apply →", "apply >", "apply »",
+    # ILS-051/052: careers-page chrome, confirmed live (Taboola/Outbrain) — never a real title prefix.
+    "skip to ", "![",
+}
 
 _MAX_TITLE_LEN = 120
 

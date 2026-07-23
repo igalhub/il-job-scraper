@@ -2687,6 +2687,45 @@ filter that's too aggressive risks silently dropping real jobs, which is a corre
 in the write path, not just a config tweak; default to requiring QA when in doubt, and this
 qualifies. Part 2 is self-verification (a log line, no behavior change).
 
+**Developer completion notes (2026-07-23, branch `fix/ils-052-title-filter-and-fallback-log`):**
+
+**Part 1:** extended `careers_agent.py`'s existing `_NAV_EXACT`/`_NAV_PREFIXES` two-list design
+(the same exact-match-only pattern already established for `"Learn More"`/`"Apply Now"`, chosen
+deliberately over inventing a new heuristic) — added the bare category/department labels, the
+`"Skip to "` prefix, and the leading `"!["` markdown-artifact prefix. All additions are exact-match
+or safe-prefix-match only, matching the file's own documented rationale for why substring matching
+was rejected there.
+
+Real-data tests in `tests/integration/test_careers_agent.py`: `test_is_nav_text_catches_all_confirmed_garbage_titles`
+uses the actual 20 confirmed-garbage titles pulled live from `data/il-job-scraper.db` during
+ILS-051; `test_is_nav_text_does_not_catch_ambiguous_ils051_titles` asserts the 2 ambiguous titles
+("Integration Engineer", "Data") are NOT caught — both directions tested, per this ticket's own
+emphasis that over-broad filtering is the real risk; `test_extract_jobs_filters_ils051_garbage_before_it_reaches_the_scorer`
+proves the filtering happens end-to-end via `_extract_jobs_from_html()`, not just at the isolated
+`_is_nav_text()` function level.
+
+Mutation-tested twice, per the ticket's explicit ask to prove both directions:
+1. Removed the new exact-match entries — confirmed the garbage-side tests failed, reproducing the
+   exact un-fixed behavior (`"See Jobs"` correctly un-caught, `"Business Strategy"` back in the
+   extracted jobs list).
+2. Deliberately over-broadened the filter (added a substring check for `"data"`/`"product"`) —
+   confirmed the ambiguous-title test and the extraction test both failed (`"Data"` wrongly caught,
+   `"Data Platform Engineering Team Leader"` wrongly dropped) — proving the test suite would catch
+   an over-aggressive filter, not just a too-weak one.
+
+Both mutations reverted, confirmed clean (`git diff` empty against the committed state), full
+suite green after each.
+
+**Part 2:** added a `logger.info` line at `enrichment_agent.py`'s `score_map.get(str(idx), 0.5)`
+site — the exact silent path ILS-051 found produces zero log output, unlike its sibling
+batch-failure paths. New test `test_score_jobs_logs_when_job_id_missing_from_response` in
+`tests/unit/test_enrichment.py` confirms the log fires for the missing job_id and not for the one
+that scored successfully. Mutation-tested: removed the log line, confirmed the test failed,
+restored, confirmed green.
+
+Test count 399→403. Full suite: 403 passing. Pushed to
+`fix/ils-052-title-filter-and-fallback-log`, not merged — awaiting QA-gate (Part 1) then review.
+
 ---
 
 ## Ticket status

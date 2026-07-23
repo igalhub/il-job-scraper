@@ -238,6 +238,74 @@ def test_is_nav_text_false_for_unrelated_title() -> None:
     assert _is_nav_text("Senior DevOps Engineer") is False
 
 
+# ── ILS-052: title-quality pre-filter, real garbage from ILS-051's investigation ───────────
+# These 20 titles were confirmed live in data/il-job-scraper.db (Taboola/Outbrain careers_page
+# rows, scraped 2026-06-25 through 2026-07-23) all landing at the scorer's 0.5 fallback score
+# with zero real signal. "Integration Engineer" and "Data" were the 2 of the original 22 that are
+# NOT garbage (a real title and a genuinely ambiguous one, per igalhub's independent review of
+# ILS-051) — excluded from this list deliberately; see the dedicated non-regression test below.
+
+_ILS051_CONFIRMED_GARBAGE_TITLES = [
+    "Skip to Main Content",
+    "Skip to Footer",
+    "Skip to footer",
+    "Skip to main content",
+    "See Jobs",
+    "2 Positions",
+    "Business Strategy",
+    "Content Policy",
+    "Data & Analytics",
+    "Engineering & Technology",
+    "Finance & Legal",
+    "General",
+    "Marketing & Growth",
+    "Office Operations",
+    "People & Recruiting",
+    "Product",
+    "![career_page_positions-busiiness-strategy",
+    "![career_page_positions-content-policy",
+    "![career_page_positions-general",
+    "![career_page_positions-people-_-recruiting",
+]
+
+
+def test_is_nav_text_catches_all_confirmed_garbage_titles() -> None:
+    for title in _ILS051_CONFIRMED_GARBAGE_TITLES:
+        assert _is_nav_text(title) is True, f"expected garbage title to be filtered: {title!r}"
+
+
+def test_is_nav_text_does_not_catch_ambiguous_ils051_titles() -> None:
+    """The 2 titles igalhub's independent review flagged as NOT garbage — a filter that's too
+    broad is the real risk here (per ILS-052's own scope), so these must survive untouched."""
+    assert _is_nav_text("Integration Engineer") is False
+    assert _is_nav_text("Data") is False
+
+
+def test_extract_jobs_filters_ils051_garbage_before_it_reaches_the_scorer() -> None:
+    """End-to-end: these titles must never make it into the extracted jobs list at all — not
+    just be flagged by _is_nav_text() in isolation. Real titles mixed in must survive, and the
+    real-but-plain "Integration Engineer"/"Data" must not be caught as collateral damage."""
+    html = """<html><body>
+      <ul>
+        <li><a href="https://taboola.com/jobs/1">Skip to Main Content</a></li>
+        <li><a href="https://taboola.com/jobs/2">Business Strategy</a></li>
+        <li><a href="https://taboola.com/jobs/3">![career_page_positions-general</a></li>
+        <li><a href="https://taboola.com/jobs/4">2 Positions</a></li>
+        <li><a href="https://taboola.com/jobs/5">Data Platform Engineering Team Leader</a></li>
+        <li><a href="https://similarweb.com/jobs/6">Integration Engineer</a></li>
+      </ul>
+    </body></html>"""
+    jobs = _extract_jobs_from_html(html, "Taboola", "https://taboola.com")
+    titles = [j.title for j in jobs]
+    for garbage in (
+        "Skip to Main Content", "Business Strategy",
+        "![career_page_positions-general", "2 Positions",
+    ):
+        assert garbage not in titles
+    assert "Data Platform Engineering Team Leader" in titles
+    assert "Integration Engineer" in titles
+
+
 # ── Section 6.3(2): _anchor_title() explicit decision tree ─────────────────
 
 def test_anchor_title_skips_nav_text_child() -> None:
