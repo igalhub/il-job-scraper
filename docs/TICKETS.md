@@ -1319,7 +1319,7 @@ own scoped QA-pass default.
 
 ### ILS-039 — Digest shows raw UTC time instead of local time; degraded-company flag reads too technical
 
-**Status:** TODO (implemented and mutation-tested on branch `fix/ils-039-digest-readability`, awaiting merge to `main`)
+**Status:** DONE
 **Priority:** P2
 
 **Background:** Two real usability issues found from an actual production digest (2026-07-23, Thu
@@ -1367,8 +1367,8 @@ several).
       (`assert 'Armis has been...' in '...1 companies have been...'`); both restored, full suite
       green again
 
-**Implementation status (2026-07-23, branch `fix/ils-039-digest-readability`):** fully implemented
-and mutation-tested. Pushed to the branch only — not merged to `main`.
+**Implementation status (2026-07-23):** fully implemented and mutation-tested, merged to `main`
+via `--no-ff` from `fix/ils-039-digest-readability`.
 
 **Not in scope:** no changes to `agents/orchestrator.py`'s UTC-based `started_at` storage (correct
 as-is — UTC is the right internal representation; only the digest's *display* needs local-time
@@ -1417,4 +1417,4 @@ conversion) or to any other notification function.
 | ILS-036 | Security test-coverage gaps: `_safe_slug()`, SQL param., Telegram escaping, placeholder-truthiness audit, log leakage | DONE — items 1/2/3/5 shipped; item 4 split into ILS-038 |
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
-| ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | TODO (implemented on branch, awaiting merge) |
+| ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
