@@ -233,7 +233,7 @@ async def run(
         }
         write_run(final_run, db_path)
 
-        if run_status == "success":
+        if run_status == "success" and not single_company:
             await send_digest(summary)
 
     return summary

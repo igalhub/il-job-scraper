@@ -1582,7 +1582,7 @@ Full test suite unaffected (347 passing, no test changes — config-only). Merge
 
 ### ILS-042 — `--company`-scoped runs unconditionally send a full production Telegram digest
 
-**Status:** TODO
+**Status:** TODO (implemented on branch, awaiting merge)
 **Priority:** P2
 
 **Background:** surfaced 2026-07-23 when igalhub received 7 near-identical "Run complete" Telegram
@@ -1627,6 +1627,25 @@ the new test fails with a clear message, restore, confirm green again.
 **Verification tier:** self-verification — not a DB-write/idempotency/migration/CV-Tailor change
 (same tier as ILS-039's digest fix, which this closely resembles), but held to the same
 mutation-testing rigor.
+
+**Acceptance criteria:**
+- [x] `agents/orchestrator.py`'s digest-send condition gated on `not single_company` in addition
+      to `run_status == "success"`; `write_run(...)` left unconditional
+- [x] New test `test_single_company_run_does_not_send_digest` confirming no digest is sent for a
+      `--company`-scoped run, alongside existing coverage for the unscoped success/failure cases
+- [x] Mutation-tested: guard reverted, new test failed with a clear assertion, restored, full
+      suite green again
+- [x] Full suite passes (358→359)
+- [ ] Merged to `main`
+
+**Developer implementation status (2026-07-23, on branch
+`fix/ils-042-suppress-digest-for-company-runs`, NOT merged):** one-line condition change in
+`agents/orchestrator.py::run()` — `if run_status == "success" and not single_company:`. One new
+integration test in `tests/integration/test_orchestrator.py`. Mutation-tested: reverted the guard
+to the unconditional version, confirmed the new test failed with a clear message (`digests_sent`
+non-empty when it should be `[]`), restored, confirmed 359 passing again. Self-verification tier
+per this ticket's own scope (control-flow fix, no DB write-path change), held to full
+mutation-testing rigor as required. Pushed to branch; not merged.
 
 ---
 
