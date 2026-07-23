@@ -193,6 +193,36 @@ async def test_success_sends_digest(tmp_db: Path) -> None:
 
 
 @pytest.mark.asyncio
+async def test_single_company_run_does_not_send_digest(tmp_db: Path) -> None:
+    """ILS-042: a --company-scoped run is a dev/QA smoke test, not a production run — it must
+    not send a real Telegram digest, even on success. Full/unscoped runs are unaffected (see
+    test_success_sends_digest)."""
+    digests_sent: list = []
+
+    async def capture_digest(summary: RunSummary) -> bool:
+        digests_sent.append(summary)
+        return True
+
+    with patch("agents.careers_agent.run", new_callable=AsyncMock, return_value=FAKE_JOBS), \
+         patch("agents.linkedin_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.job_boards_agent.run", new_callable=AsyncMock, return_value=[]), \
+         patch("agents.enrichment_agent.run", new_callable=AsyncMock,
+               return_value=(FAKE_JOBS, len(FAKE_JOBS))), \
+         patch("notifications.router.send_instant_alert", new_callable=AsyncMock), \
+         patch("notifications.router.send_digest", side_effect=capture_digest), \
+         patch("scrapers.playwright_scraper.close_browser", new_callable=AsyncMock), \
+         patch("startup_check.check_apify_balance", new_callable=AsyncMock, return_value=BALANCE_OK), \
+         patch("notifications.router.send_alert", new_callable=AsyncMock), \
+         patch("agents.orchestrator.write_run", return_value=1) as mock_write_run:
+        from agents.orchestrator import run as orch_run
+        summary = await orch_run(db_path=tmp_db, single_company="monday.com")
+
+    assert summary.status == "success"
+    assert digests_sent == [], "digest must not be sent for a --company-scoped run"
+    assert mock_write_run.called, "run-history record must still be written for scoped runs"
+
+
+@pytest.mark.asyncio
 async def test_run_record_includes_cost_estimate(tmp_db: Path) -> None:
     """Final run record's estimated_cost JSON contains 'apify' and 'claude' keys."""
     write_calls: list[dict] = []
