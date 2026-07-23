@@ -2565,11 +2565,17 @@ of those 286 were all scraped on a single day, **2026-06-17**, and every one of 
 scraped since 2026-06-25, all `company_id` populated correctly (0 NULLs) — a dramatically
 different picture than the raw headline number.
 
-**Of those 22 real, current 0.5-scored jobs, every single one is unambiguous nav-chrome/category
-garbage, not a real job losing its score** — `"Skip to main content"`, `"Skip to Footer"`,
-`"See Jobs"`, bare department-filter labels (`"Engineering & Technology"`, `"Marketing & Growth"`),
-and literal markdown image-alt-text fragments (`"![career_page_positions-general"`) — all from
-Taboola's and Outbrain's `careers_page` scrapes, live as recently as today (2026-07-23 05:01:24).
+**Of those 22 real, current 0.5-scored jobs, 20 are unambiguous nav-chrome/category garbage, not
+real jobs losing their score** — `"Skip to main content"`, `"Skip to Footer"`, `"See Jobs"`, bare
+department-filter labels (`"Engineering & Technology"`, `"Marketing & Growth"`), and literal
+markdown image-alt-text fragments (`"![career_page_positions-general"`) — all from Taboola's and
+Outbrain's `careers_page` scrapes, live as recently as today (2026-07-23 05:01:24). **Correction
+(caught in igalhub's independent review of this ticket, before merge): the other 2 of the 22 do NOT
+fit that description** — `"Integration Engineer"` (SimilarWeb) reads like a real job title, and
+`"Data"` (Lightricks) is genuinely ambiguous, not garbage. This doesn't change the underlying
+conclusion (20/22 are still clearly garbage, still the same root cause), but the earlier draft's
+"every single one" overstated it — corrected here rather than left as an inflated claim in the
+permanent record.
 This is the same known garbage-scraping problem from ILS-043/044/047 (Taboola's `careers_page`
 scrape was already documented as "100% nav-chrome garbage" — still true today, confirmed with
 fresh timestamped evidence), not a new scoring-fallback discovery on its own.
@@ -2638,6 +2644,51 @@ No fix implemented here, per this ticket's investigation-only charter. Full suit
 
 ---
 
+### ILS-052 — Title-quality pre-filter for careers_page + fallback-score log line
+
+**Status:** TODO
+**Priority:** P1
+
+**Background:** ILS-051's investigation (live-verified) found the real current fallback-score rate
+is 22/249 (8.8%) since 2026-06-25, not the misleading 55% headline (238-264 of those were a single
+stale legacy batch from before `seed_companies()` was fixed). Of the 22, the large majority are
+nav-chrome garbage from Taboola's and Outbrain's `careers_page` scrapes (`"Skip to main content"`,
+category-filter labels, markdown-artifact fragments like `"![career_page_positions-general"`) —
+the same documented problem as ILS-043/044/047, not a new scoring bug. Two of the 22 are more
+ambiguous (`"Integration Engineer"` at SimilarWeb reads like a real title, not chrome — Cowork's
+independent review flagged this; don't assume all 22 are garbage without checking each one).
+ILS-049's ATS-priority fix can't rescue Taboola's case here specifically, since these are garbage
+`job_url`s that never collide with Taboola's real Greenhouse-sourced URLs — they're a separate row
+entirely, not competing for the same slot.
+
+**Decision (igalhub, 2026-07-23):** both of ILS-051's recommended fixes, together.
+
+**Scope — two parts:**
+
+**Part 1 (the real fix, higher rigor required):** add title-quality pre-filtering to
+`careers_agent.py` so obvious nav-chrome patterns (`"Skip to "`-prefixed strings, bare
+category/department labels, markdown-artifact fragments like a leading `![`) are discarded before
+a job ever reaches the scorer — not after. Use the 20 confirmed-garbage titles from ILS-051's
+investigation (and any others found in the current Taboola/Outbrain `careers_page` rows) as the
+real-data basis for the filter's test cases; verify the 2 ambiguous titles are NOT caught by
+whatever pattern is chosen (a filter broad enough to catch "Skip to main content" but narrow
+enough to spare "Integration Engineer" needs real regression tests proving both directions, not
+just the garbage side). This touches the same file ILS-044 hardened — same discipline: real HTML
+fixtures where possible, not synthetic-only examples.
+
+**Part 2 (cheap, independent):** add a `logger.debug`/`logger.info` line at
+`agents/enrichment_agent.py`'s `score_map.get(str(idx), 0.5)` fallback site — the sibling
+batch-failure paths already log; this specific path currently doesn't, which is exactly what made
+ILS-051's investigation unable to fully separate the two fallback cases post-hoc. Closes that
+observability gap for any future audit.
+
+**Verification tier:** Part 1 requires a full `/qa-gate` per `CLAUDE.md`'s own scoped default — a
+filter that's too aggressive risks silently dropping real jobs, which is a correctness regression
+in the write path, not just a config tweak; default to requiring QA when in doubt, and this
+qualifies. Part 2 is self-verification (a log line, no behavior change).
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2692,3 +2743,4 @@ No fix implemented here, per this ticket's investigation-only charter. Full suit
 | ILS-049 | Flip source-conflict priority: confirmed ATS board outranks careers_page (ADR-001) | DONE |
 | ILS-050 | Reusable ATS-probe CLI tool with human-confirmation step (ADR-001) | DONE |
 | ILS-051 | Investigate scoring-fallback reliability (the ~0.5 default-score finding) | DONE (investigation only) |
+| ILS-052 | Title-quality pre-filter for careers_page + fallback-score log line | TODO |
