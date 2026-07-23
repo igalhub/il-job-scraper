@@ -1989,6 +1989,44 @@ matches are employee-testimonial bio cards, not job postings).
 
 ---
 
+### ILS-045 — Investigate Sisense's real zero-signal problem (fresh cause unknown)
+
+**Status:** TODO
+**Priority:** P2
+
+**Background:** ILS-043 originally diagnosed Sisense's 100%-garbage `careers_page` output as a
+title-extraction gap (`div.position` elements with no nested heading being silently dropped).
+ILS-044 disproved this during implementation: those `div.position` elements are employee
+testimonial bio cards ("meet our team" showcase, e.g. `<div class="position">Manager, Information
+Technology</div>` is "Dennis Ong"'s job title in his bio, not an open position) — they have no
+application link at all, and the existing code correctly discards entries with no `href`. That
+part of the code is not a bug.
+
+This means Sisense's real problem is still open and unexplained: its actual job listings — wherever
+they live on the page — are not being found by the current extraction at all. Every stored
+`careers_page` row for Sisense to date is nav chrome (`"View all open roles"`, `"Career"`,
+`"Customer care"`, `"People"`).
+
+**Scope — investigation only, same charter as ILS-024/043 (no fix here):**
+1. Live-inspect Sisense's actual careers page (Playwright) to find where its real job listings
+   actually live in the DOM — a different container/selector than `div.position` entirely, a
+   client-side-rendered list requiring a longer wait (Cluster-B-style, per ILS-043), an iframe
+   embed, pagination, or something not yet considered.
+2. Confirm whether `job_containers`' hardcoded selector list matches *anything* real on the page,
+   or whether it's matching only the testimonial cards and nothing else — i.e. is this closer to
+   Cluster A (real anchors present, wrong ones picked) or Cluster B (real data not in the DOM at
+   fetch time)?
+3. If a render-timing race is the cause (ILS-043's original theory for the *specific* garbage-only
+   run, separate from the testimonial-card question) — test with a longer wait or
+   `wait_for_selector` against whatever the real job-listing container turns out to be, and report
+   whether that resolves it.
+4. Do NOT implement a fix — diagnosis and a recommended approach only, for igalhub's decision, same
+   as every prior investigation ticket this session.
+
+**Verification tier:** N/A — investigation only, no code change.
+
+---
+
 ## Ticket status
 
 | Ticket | Title | Status |
@@ -2036,3 +2074,4 @@ matches are employee-testimonial bio cards, not job postings).
 | ILS-042 | `--company`-scoped runs unconditionally send a full production Telegram digest | DONE |
 | ILS-043 | Investigate careers_page scraping data quality across the existing roster | DONE (investigation only) |
 | ILS-044 | Harden shared careers_page extraction strategy | DONE |
+| ILS-045 | Investigate Sisense's real zero-signal problem (fresh cause unknown) | TODO |
