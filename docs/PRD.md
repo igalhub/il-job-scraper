@@ -26,8 +26,7 @@ automated, three-times-weekly pipeline.
   supplementary source
 - Scrape **LinkedIn** as the primary source — broad Israel-wide queries
   by role keyword (not per-company), 50 results per role
-- Scrape **AllJobs.co.il**, **Drushim.co.il**, **Greenhouse**, and
-  **Lever** for target roles
+- Scrape **Greenhouse** and **Lever** for target roles
 - Filter by geolocation: **Israel only** — tag each job `In Office`,
   `Hybrid`, or `Remote`
 - Prioritize **central Israel** locations in dashboard ranking
@@ -73,7 +72,6 @@ tuning parameters that change more often than the product goals do.
 |---|---|
 | Company careers pages | Playwright → httpx+BS4 → Firecrawl MCP → skip |
 | LinkedIn | Apify Actor, 8 role-keyword queries Israel-wide, filtered by company name post-fetch |
-| AllJobs.co.il / Drushim.co.il | httpx + BeautifulSoup → Playwright → skip |
 | Greenhouse / Lever | httpx + JSON parse (no HTML parsing needed) |
 
 Querying LinkedIn by role keyword across all of Israel (8 queries total)

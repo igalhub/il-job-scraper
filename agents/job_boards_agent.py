@@ -1,44 +1,14 @@
 """
-Job Boards Agent — runs AllJobs, Drushim, Greenhouse, and Lever scrapers concurrently.
+Job Boards Agent — runs Greenhouse and Lever scrapers concurrently.
 """
 import asyncio
 import logging
 
-from config.loader import get_greenhouse_companies, get_lever_companies, get_role_keywords
-from scrapers import alljobs, drushim, greenhouse, lever
+from config.loader import get_greenhouse_companies, get_lever_companies
+from scrapers import greenhouse, lever
 from storage.models import JobPosting
 
 logger = logging.getLogger(__name__)
-
-
-def _all_keywords() -> list[str]:
-    """Flatten all role keywords into a deduplicated list for board searches."""
-    seen: set[str] = set()
-    result: list[str] = []
-    for kws in get_role_keywords().values():
-        for kw in kws:
-            if kw not in seen:
-                seen.add(kw)
-                result.append(kw)
-    return result
-
-
-async def _run_alljobs(timeout: int) -> list[JobPosting]:
-    keywords = _all_keywords()
-    try:
-        return await alljobs.scrape(keywords, timeout=timeout)
-    except Exception as e:
-        logger.error("[job_boards] AllJobs failed: %s: %s", type(e).__name__, e)
-        return []
-
-
-async def _run_drushim(timeout: int) -> list[JobPosting]:
-    keywords = _all_keywords()
-    try:
-        return await drushim.scrape(keywords, timeout=timeout)
-    except Exception as e:
-        logger.error("[job_boards] Drushim failed: %s: %s", type(e).__name__, e)
-        return []
 
 
 async def _run_greenhouse(timeout: int) -> list[JobPosting]:
@@ -92,8 +62,7 @@ async def _run_lever(timeout: int) -> list[JobPosting]:
 async def run(timeout: int = 30) -> list[JobPosting]:
     """
     Run Greenhouse and Lever concurrently.
-    AllJobs and Drushim are deferred to v1.1 — selectors need verification.
-    One source failing never stops the others.
+    One source failing never stops the other.
     """
     greenhouse_jobs, lever_jobs = await asyncio.gather(
         _run_greenhouse(timeout),

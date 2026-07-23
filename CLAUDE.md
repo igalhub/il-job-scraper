@@ -1,8 +1,9 @@
 # IL Job Scraper — Claude Code Context
 
 Fully built and deployed. Three-times-weekly pipeline (Sun/Tue/Thu 08:00) scraping LinkedIn,
-company careers pages, Greenhouse, and Lever for Israeli Hi-Tech jobs. (AllJobs and Drushim
-scrapers are implemented but deliberately disabled — see `docs/SPEC.md` §5.4.)
+company careers pages, Greenhouse, and Lever for Israeli Hi-Tech jobs. (A pair of scrapers for
+two other Israeli job boards were implemented but never wired into a real run — retired entirely
+in ILS-040, 2026-07-23; see `docs/SPEC.md` §5.4.)
 
 ## Repo
 
@@ -135,7 +136,7 @@ prompt. Do not skip.
 
 **Seniority filter is hard** — discard non-matching jobs before DB write; never store them.
 
-**Source priority** — `linkedin > careers_page > greenhouse > lever > alljobs > drushim`.
+**Source priority** — `linkedin > careers_page > greenhouse > lever`.
 Apply on dedup conflict.
 
 **Idempotent writes** — `INSERT OR IGNORE` on `job_url`. Re-running never duplicates.

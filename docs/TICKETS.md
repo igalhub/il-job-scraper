@@ -1378,7 +1378,7 @@ conversion) or to any other notification function.
 
 ### ILS-040 — Retire AllJobs and Drushim entirely (dead code, never wired into a real run)
 
-**Status:** TODO
+**Status:** TODO (implemented and verified on branch `chore/ils-040-retire-alljobs-drushim`, awaiting merge to `main`)
 **Priority:** P2
 
 **Background:** `agents/job_boards_agent.py`'s `run()` never actually calls `_run_alljobs()`/
@@ -1418,15 +1418,32 @@ benefit-of-the-doubt: implemented, never wired in, no plan to wire them in.
   corrected to LinkedIn only
 
 **Acceptance criteria:**
-- [ ] All 21 files swept, no partial removal
-- [ ] `python -m pytest tests/ -v --tb=short` — full suite passes, count updated
-- [ ] `python main.py run --dry-run` — no AllJobs/Drushim references anywhere in output
-- [ ] Final grep sweep confirms `alljobs`/`drushim` (case-insensitive) appear **only** in
-      `docs/SPEC.md`'s historical changelog entries — nowhere in live code, active docs sections,
-      or the test suite
+- [x] All 21 files swept, no partial removal
+- [x] `python -m pytest tests/ -v --tb=short` — full suite passes, count updated: 357 → 347
+      (10 dedicated tests removed, all incidental references updated, no other regressions)
+- [x] `python main.py run --dry-run` — completed `status=success`, no AllJobs/Drushim references
+      anywhere in output
+- [x] Final grep sweep confirms `alljobs`/`drushim` (case-insensitive) appear **only** in
+      `docs/SPEC.md`'s historical changelog entries and this ticket's own entry — nowhere in live
+      code, active docs sections, or the test suite
+
+**Judgment call flagged for confirmation:** `docs/TICKETS.md`'s own pre-existing historical ticket
+entries (ILS-001, ILS-005, ILS-015) also mention AllJobs/Drushim, describing what was accurate
+when those tickets closed. Treated the same as `docs/SPEC.md`'s changelog — historical record, not
+rewritten — consistent with this project's established convention (e.g. ILS-007's test count was
+left as a valid historical snapshot rather than corrected, earlier this session). The instruction
+named only `docs/SPEC.md`'s changelog as the explicit exemption, so flagging this extension of the
+same principle rather than deciding it silently.
+
+**Found but out of scope, flagged not fixed:** `scrapers/utils.py::parse_relative_date()` now has
+no live caller either — its only real callers were the two retired scrapers. It wasn't among the
+21 files originally scoped here, and removing it would be scope creep beyond what was authorized.
+Left in place with its existing test coverage intact; a decision on whether to also retire it (or
+keep it for a future HTML-based source) is for its own ticket, not bundled into this one.
 
 **Verification tier:** self-verification — not a DB-write or idempotency-logic change itself, but
-given the breadth of the sweep, careful final-grep verification is required before reporting done.
+given the breadth of the sweep, careful final-grep verification was performed before reporting
+done (see above).
 
 **Not in scope:** Lever (`ILS-034` left it exactly as-is — still runs, still a harmless no-op, no
 code change here). `docs/SPEC.md`'s historical changelog entries are a historical record and are
@@ -1476,4 +1493,4 @@ not rewritten.
 | ILS-037 | Missing regression tests for four documented Critical Implementation Rules | DONE |
 | ILS-038 | Shared placeholder-value detection to harden startup/API-key validation | TODO |
 | ILS-039 | Digest shows raw UTC time instead of local time; degraded-company flag reads too technical | DONE |
-| ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | TODO |
+| ILS-040 | Retire AllJobs and Drushim entirely (dead code, never wired into a real run) | TODO (implemented on branch, awaiting merge) |

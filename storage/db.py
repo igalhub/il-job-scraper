@@ -420,9 +420,9 @@ def migrate_linkedin_urls(db_path: Path = DB_PATH) -> dict:
     tracking query params (position=, refId=, trackingId=) at write time.
 
     Only touches rows WHERE source = 'linkedin' AND job_url LIKE '%?%' — never
-    AllJobs/Drushim/Greenhouse/Lever/careers_page URLs. An earlier migration attempt
-    matched on '?' alone across all sources and corrupted AllJobs URLs, which
-    legitimately contain '?JobID='.
+    Greenhouse/Lever/careers_page URLs. An earlier migration attempt matched on '?'
+    alone across all sources and corrupted a job-board source's URLs, which
+    legitimately contained query parameters of their own.
 
     For each matching row: compute the clean URL via _normalize_linkedin_url
     (imported directly from the LinkedIn agent — not duplicated locally). If a row

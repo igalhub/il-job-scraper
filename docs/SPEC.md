@@ -1,6 +1,7 @@
-# IL Job Scraper — Living Spec v6.49
+# IL Job Scraper — Living Spec v6.50
 > **Project name: IL Job Scraper** (`il-job-scraper`). Paste everything from the horizontal rule onward directly into Claude Code.
 > Living spec — updated in-place as codebase evolves. Previous versions v1–v6.1 are changelog artifacts.
+> v6.50 changes (2026-07-23, chore/ils-040-retire-alljobs-drushim, ILS-040, in progress — not yet merged): **Retired two Israeli job-board scrapers entirely — implemented, but never actually wired into a real run (`job_boards_agent.py`'s `run()` only ever gathered Greenhouse and Lever; the other two functions existed but were never called).** Decision (igalhub, 2026-07-23): fully remove rather than leave as unused infrastructure — different from ILS-034's call on Lever, which stays present since it might get a real candidate later; these two get no such benefit-of-the-doubt. Full sweep across 21 referencing files: both scraper modules and their two HTML fixtures deleted; `job_boards_agent.py`'s two now-dead run functions and their imports removed, module docstring updated; `agents/orchestrator.py`'s per-source counting loop narrowed to `("greenhouse", "lever")` (this alone is what stops the digest from showing a 0-count line for the retired sources — `send_digest()` has no hardcoded source list of its own, it just iterates whatever `RunSummary.sources` actually contains); `storage/models.py`'s `JobPosting.source` validator enum narrowed to the 4 remaining sources (no existing DB rows used the removed values — confirmed safe); `agents/enrichment_agent.py`'s `SOURCE_PRIORITY` dict narrowed to match. 10 dedicated tests removed from `tests/integration/test_job_boards_scrapers.py`; incidental source-string references in `test_db.py`, `test_enrichment.py`, `test_models.py`, `test_telegram.py`, `test_orchestrator.py` updated to a still-valid source (mostly `greenhouse`) or restructured to test the same real behavior without naming the retired sources — including `test_orchestrator.py`'s `test_sources_summary_includes_greenhouse_and_lever`, whose assertions on the removed sources' 0-counts were replaced with a `set(summary.sources) == {...}` check proving no leftover keys survive. `storage/db.py::migrate_linkedin_urls()`'s docstring and its regression test (which used one of the retired sources as the canonical example of a non-LinkedIn URL legitimately containing '?') both reworded to use Greenhouse instead, preserving the same real protection being tested. `CLAUDE.md`'s opening line and source-priority rule updated to describe removal, not "disabled." `docs/SPEC.md` itself swept across ~25 non-changelog locations (goals list, source-strategy tables, ASCII architecture diagram, fallback-chain section, file-structure tree, dependency comment, DB schema comment, §5.4's own writeup, CLI examples, dashboard mockup, cost-summary table, Appendix A build-phase list — renumbered after merging the two retired-scraper phase entries into one — and the V3 roadmap note); `docs/PRD.md` and `README.md` swept the same way. `main.py`'s two `verify-greenhouse`/`verify-lever` CLI echo lines claiming failed slugs "fall back to LinkedIn/AllJobs automatically" (never actually true) corrected to LinkedIn only. **Not removed:** `scrapers/utils.py::parse_relative_date()` — technically now has no live caller either (its only real callers were the two retired scrapers), but it wasn't in this ticket's originally-scoped 21 files and removing it would be scope creep beyond what was authorized; flagged as a finding for a decision, not silently removed. **Historical record left untouched, per instruction:** `docs/SPEC.md`'s own changelog entries, and (judgment call, flagged for confirmation) `docs/TICKETS.md`'s pre-existing historical ticket entries (ILS-001, ILS-005, ILS-015) that mention the two retired scrapers as accurate-at-the-time build history — treated the same as SPEC.md's changelog rather than rewritten, consistent with this project's established convention of not rewriting historical ticket text (e.g. ILS-007's test count was left as a valid historical snapshot earlier this session). 10 tests removed, full suite 357→347, all passing. `python main.py run --dry-run` completed successfully with zero references to either retired scraper anywhere in its output.
 > v6.49 changes (2026-07-23, fix/ils-039-digest-readability, ILS-039): **Fixed two digest usability issues found from an actual production run.** (1) Timezone bug: `send_digest()`'s `date_str` formatted `started_at` (stored as UTC in `agents/orchestrator.py`) with no local-time conversion — a run genuinely fired at the scheduled 08:00 Israel time displayed as `05:00`, unconverted. Fixed with a real timezone-aware conversion via `zoneinfo.ZoneInfo("Asia/Jerusalem")` (handles the IDT/IST seasonal transition automatically, not a hardcoded UTC+3 offset). (2) Degraded-company flag wording was too technical for a phone glance: no singular/plural handling ("1 companies") and a trailing raw `python main.py list-companies` CLI reference. Reworded to `"{name} has been failing to scrape repeatedly"` (singular) / `"{N} companies have been failing to scrape repeatedly: {names}"` (plural), dropping the CLI reference entirely. Existing ILS-030 tests (`test_digest_flags_degraded_companies`, `test_digest_omits_degraded_section_when_empty`) updated for the new wording; 2 new tests added (`test_digest_shows_local_israel_time_not_utc`, `test_digest_flags_single_degraded_company_singular`). Both fixes mutation-tested: reverting the timezone conversion made the new test fail on the wrong hour; reverting the pluralization fix made the new test fail on "1 companies" — both restored, full suite green. Self-verification tier (display-only logic, no DB writes, no idempotency/dedup path touched). Test count 355→357. Merged to `main` via `--no-ff` from `fix/ils-039-digest-readability`.
 > v6.48 changes (2026-07-23, test/ils-037-reliability-regression-tests, ILS-037): **Closed ILS-037 — regression tests for four documented Critical Implementation Rules that had zero direct test coverage.** (1) SQLite lock retry (`storage/db.py::_retry()`): 2 new tests in `tests/unit/test_db.py` confirming a transient lock recovers within budget and a permanent lock retries exactly 5 times with 500ms backoff then re-raises. (2) Prompt caching: 1 new test in `tests/unit/test_enrichment.py` confirming `score_jobs()`'s constructed API payload actually includes `cache_control: {"type": "ephemeral"}` on the system prompt block. (3) `job_id`-as-array-index scoring mapping: 1 new test constructing a 2-job batch with a response missing one index, confirming the present index maps back to the correct job and the missing one falls back gracefully (0.5) rather than silently taking the other job's score. (4) Apify retry-once-then-skip: 1 new test in `tests/unit/test_apify_client.py` (with `asyncio.sleep` mocked, unlike the two pre-existing real-30s-sleep tests in the same file) confirming exactly one retry attempt and a clean `ApifyError`, not a crash, once exhausted. All 5 new tests mutation-tested: each underlying protection was temporarily broken, the test failed with a clear message, restored, confirmed green again — no actual bug found in any of the four behaviors, all confirmed correct as documented. Test count 350→355. Merged to `main` via `--no-ff` from `test/ils-037-reliability-regression-tests`.
 > v6.47 changes (2026-07-23, main, ILS-036/037/038 docs): **Closed ILS-036's remaining open item via an explicit decision, opened two new tickets.** ILS-036 marked DONE — items 1/2/3/5 (shipped in v6.46) merged to `main`; item 4's shared placeholder-value-detection helper is deferred, not bundled, into its own ticket (**ILS-038**) per igalhub's explicit sign-off decision, since it's a real production-code change touching startup validation that gates every real scheduled run — it needs its own plan-gate, not a ride-along inside a test-addition ticket. **ILS-038** opened (shared `is_placeholder_value()`-style helper design, hard constraint: no implementation without an explicit plan-gate first). **ILS-037** opened (regression tests for four documented Critical Implementation Rules with no direct test coverage — SQLite lock retry, prompt caching, `job_id`-index scoring mapping, Apify retry-once-then-skip) — no plan-gate hold, straight to implementation. Docs-only; no code changes; test count unchanged at 350.
@@ -137,7 +138,7 @@ A job seeker targeting the Israeli Hi-Tech market must manually check dozens of 
 ### 1.2 Goals
 - Scrape **50+ Israeli Hi-Tech companies** career pages as a supplementary source
 - Scrape **LinkedIn** as the primary source — broad Israel-wide queries, 50 results per role (top 50 by LinkedIn relevance ranking), no company filter
-- Scrape **AllJobs.co.il**, **Drushim.co.il**, **Greenhouse**, and **Lever** for target roles
+- Scrape **Greenhouse** and **Lever** for target roles
 - Filter by geolocation: **Israel only** — tag each job as `In Office`, `Hybrid`, or `Remote`
 - Prioritise **central Israel** locations in dashboard ranking
 - Deduplicate across all sources, score by relevance, and store results
@@ -367,8 +368,6 @@ whether to wire the DB state into eligibility or retire it to a pure reporting s
 |---|---|---|
 | Company careers pages | Playwright (primary) → httpx+BS4 | Firecrawl MCP (optional) → skip |
 | LinkedIn | Apify Actor (8 role queries, Israel-wide) | Retry once → skip query |
-| AllJobs.co.il | httpx + BeautifulSoup | Playwright → skip |
-| Drushim.co.il | httpx + BeautifulSoup | Playwright → skip |
 | Greenhouse | httpx + JSON parse (no HTML parsing needed) | Skip + log |
 | Lever | httpx + JSON parse | Skip + log |
 
@@ -406,8 +405,8 @@ whether to wire the DB state into eligibility or retire it to a pure reporting s
 │ (Sub-Agent 1)│ │(Sub-Agent 2│ │                 │
 │ Playwright   │ │ Apify MCP  │ │ Greenhouse      │
 │ → httpx+BS4  │ │ 8 queries  │ │ Lever           │
-│ → Firecrawl* │ │ Israel-wide│ │ AllJobs         │
-│ → skip       │ │            │ │ Drushim         │
+│ → Firecrawl* │ │ Israel-wide│ │                 │
+│ → skip       │ │            │ │                 │
 │              │ │            │ │                 │
 └───────┬──────┘ └─────┬──────┘ └──────┬──────────┘
         │              │               │
@@ -455,11 +454,6 @@ LINKEDIN JOBS
   2. retry once (30s)     → handles transient throttling
   3. skip query           → accept partial coverage for this run
 
-ALLJOBS / DRUSHIM
-  1. httpx + BS4          → fast, works most of the time
-  2. Playwright (local)   → if JS-rendered or soft-blocked
-  3. skip + log
-
 GREENHOUSE / LEVER
   1. httpx + BS4          → low protection, rarely needs fallback
   2. skip + log
@@ -485,7 +479,7 @@ il-job-scraper/
 │   ├── orchestrator.py            # Coordinates all agents via asyncio
 │   ├── careers_agent.py           # Sub-Agent 1: careers pages
 │   ├── linkedin_agent.py          # Sub-Agent 2: LinkedIn via Apify
-│   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever (AllJobs/Drushim implemented but disabled — see 5.4)
+│   ├── job_boards_agent.py        # Sub-Agent 3: Greenhouse + Lever
 │   ├── enrichment_agent.py        # Sub-Agent 4: dedup, geo, seniority, score
 │   └── analyser_agent.py             # On-demand: job fit analysis + CV tailor
 ├── mcp/
@@ -493,8 +487,6 @@ il-job-scraper/
 │   └── firecrawl.py               # Firecrawl MCP wrapper
 ├── scrapers/
 │   ├── playwright_scraper.py      # Shared Playwright helper (careers pages + fallback)
-│   ├── alljobs.py                 # AllJobs.co.il scraper
-│   ├── drushim.py                 # Drushim.co.il scraper
 │   ├── greenhouse.py              # Greenhouse JSON API scraper (no HTML parsing)
 │   ├── lever.py                   # Lever JSON API scraper (no HTML parsing)
 │   └── utils.py                   # parse_relative_date(), shared scraping utilities
@@ -522,8 +514,6 @@ il-job-scraper/
 │   └── fixtures/
 │       ├── sample_greenhouse_response.json
 │       ├── sample_lever_response.json
-│       ├── sample_alljobs.html
-│       ├── sample_drushim.html
 │       ├── sample_linkedin_results.json   # ⚠ deferred
 │       ├── sample_careers_page.html   # ⚠ deferred
 │       └── sample_companies.yaml   # ⚠ deferred
@@ -562,7 +552,7 @@ No SQL knowledge required — Claude translates natural language to queries.
 ### 3.3 Python Dependencies
 ```
 # Scraping & HTTP
-httpx>=0.27              # Async HTTP for AllJobs, Drushim, Greenhouse, Lever, Telegram
+httpx>=0.27              # Async HTTP for Greenhouse, Lever, Telegram
 playwright>=1.44         # Headless Chromium — primary careers page scraper
 beautifulsoup4>=4.12     # HTML parsing
 lxml>=5.2                # Fast parser
@@ -686,7 +676,7 @@ CREATE TABLE runs (
     errors           INTEGER,
     status           TEXT,                     -- success | failed | partial
     estimated_cost   TEXT,                     -- JSON: {"apify": 0.08, "claude": 0.002, "total": 0.082}
-    sources_summary  TEXT                      -- JSON: {"linkedin": 42, "alljobs": 18}
+    sources_summary  TEXT                      -- JSON: {"linkedin": 42, "greenhouse": 18}
 );
 
 
@@ -822,7 +812,7 @@ Note: the Actor (`curious_coder/linkedin-jobs-scraper`) takes a plain string arr
 ### 5.4 Job Boards Agent (`job_boards_agent.py`)
 Runs Greenhouse and Lever scrapers concurrently via `asyncio.gather()`.
 
-**AllJobs and Drushim are implemented (`scrapers/alljobs.py`, `scrapers/drushim.py`) but NOT wired into `run()` — deliberately disabled since commit `ce96088` (2026-06-17, the first production run's bug-fix pass).** Their CSS selectors are unverified `# TODO` placeholders never checked against the live sites; Drushim in particular was found to ignore the keyword filter and return all Hebrew admin jobs. This is not a regression to debug — it's unfinished v1.1 work. (Corrected 2026-07-16: a prior handoff/spec revision incorrectly stated these were "reinstated... NOT deferred — they are live"; the code has never called them since that June 17 fix.) Re-enabling requires writing real selectors against the current `drushim.co.il` / `alljobs.co.il` HTML, not just re-adding the `_run_alljobs`/`_run_drushim` calls to the `asyncio.gather()` in `run()`.
+**A third pair of scrapers for two other Israeli job boards were implemented but never wired into `run()`, and were retired entirely (ILS-040, 2026-07-23)** — their CSS selectors were unverified `# TODO` placeholders never checked against the live sites, one of them was found to ignore the keyword filter and return all Hebrew-language jobs, and there was no plan to invest in fixing selectors for a board never actually called by the pipeline. See the v6.50 changelog entry (top of this file) for the full removal record.
 
 **Greenhouse (`scrapers/greenhouse.py`):**
 ```
@@ -859,7 +849,7 @@ Greenhouse is the most widely used ATS in Israeli Hi-Tech. ~50 lines of code, pu
 ```bash
 python main.py verify-greenhouse
 # Tests GET https://boards-api.greenhouse.io/v1/boards/{slug}/jobs for each slug
-# Prints ✓/✗ per company. Failed slugs fall back to LinkedIn/AllJobs automatically.
+# Prints ✓/✗ per company. Failed slugs fall back to LinkedIn automatically.
 ```
 
 ---
@@ -915,7 +905,7 @@ python main.py verify-lever
 async def scrape_with_playwright(url: str, wait_selector: str = None) -> str:
     """
     Launch headless Chromium, navigate to URL, wait for selector or 3s,
-    return page HTML. Shared by careers_agent, alljobs, drushim scrapers.
+    return page HTML. Used by careers_agent as its primary scraping tier.
     Browser instance reused across calls within a run (don't launch per-page).
     Max 5 concurrent Playwright pages (asyncio.Semaphore(5)) — 30GB RAM host.
     """
@@ -933,10 +923,14 @@ Processes all raw `JobPosting` objects from all three agents.
 **Step 1 — Deduplication:**
 - Exact match on `job_url`
 - Fuzzy: title + company name > 90% similarity → keep higher-priority source
-- Priority: linkedin > careers_page > greenhouse > lever > alljobs > drushim
+- Priority: linkedin > careers_page > greenhouse > lever
 
-**Relative date parsing (applied before deduplication):**
-AllJobs and Drushim post relative dates ("3 days ago", "לפני שבוע"). Resolve to absolute ISO dates at scrape time:
+**Relative date parsing utility (`scrapers/utils.py::parse_relative_date()`):** resolves relative
+date strings ("3 days ago", "לפני שבוע") to absolute ISO dates. Written for a since-retired source
+that posted relative dates (ILS-040, 2026-07-23) — Greenhouse and Lever return structured dates
+from their JSON APIs directly, so this utility currently has no live caller in the pipeline. Kept
+(with its existing test coverage) rather than deleted, since a future HTML-based source would need
+the same logic and it's cheap to keep:
 ```python
 def parse_relative_date(text: str, scraped_at: datetime) -> str:
     """
@@ -953,7 +947,7 @@ def parse_relative_date(text: str, scraped_at: datetime) -> str:
       "a month ago"              → scraped_at - 30 days
     """
 ```
-Place this utility in `scrapers/utils.py` and call it from AllJobs and Drushim scrapers before returning `JobPosting` objects. Greenhouse and Lever return structured dates from their JSON APIs — no relative date parsing needed.
+Lives in `scrapers/utils.py`. Greenhouse and Lever return structured dates from their JSON APIs directly — no relative date parsing needed for either.
 
 **Step 2 — Geo resolution:**
 - Parse `location_raw` → extract `city`, `region`, `country`
@@ -1208,7 +1202,7 @@ class JobPosting(BaseModel):
     work_mode: str = "Unknown"
     geo_confirmed: bool = False
     job_url: str
-    source: str                    # linkedin|careers_page|greenhouse|lever|alljobs|drushim
+    source: str                    # linkedin|careers_page|greenhouse|lever
     posted_date: str | None = None
     seniority: str = "unknown"
     role_category: str = ""
@@ -1246,7 +1240,7 @@ python main.py dashboard --work-mode hybrid
 python main.py dashboard --work-mode remote
 python main.py dashboard --region central
 python main.py dashboard --role jira_admin
-python main.py dashboard --source alljobs
+python main.py dashboard --source lever
 python main.py dashboard --score-min 0.8         # override alert threshold for display
 python main.py diff                              # New jobs since last run only
 
@@ -1320,8 +1314,6 @@ python main.py telegram --test
 ║ careers:   82    ║  new companies: 4 → new_companies.log             ║
 ║ greenhouse: 31   ║  excluded (multinationals): 12                    ║
 ║ lever:      11   ║                                                   ║
-║ alljobs:   24    ║                                                   ║
-║ drushim:    9    ║                                                   ║
 ╚═══════════════════════════════════════════════════════════════════════╝
   🏢 In Office   🔀 Hybrid   🏠 Remote
 ```
@@ -1540,7 +1532,7 @@ journalctl --user -u il-job-scraper.service -f
 
 ## 12. TESTING SUITE
 
-**Current: 357 tests passing. Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
+**Current: 347 tests passing. Test specs below serve as documentation and regression reference. All tests must pass before any change merges to main.**
 
 ### Structure
 ```
@@ -1562,8 +1554,7 @@ tests/
 └── fixtures/
     ├── sample_greenhouse_response.json   # exists ✓
     ├── sample_lever_response.json        # exists ✓
-    ├── sample_alljobs.html               # exists ✓
-    ├── sample_drushim.html               # exists ✓
+    # two more job-board fixtures deleted — their source scrapers retired (ILS-040, 2026-07-23)
     # sample_comeet.html deleted — Comeet removed from v1
     ├── sample_linkedin_results.json      # ⚠ missing — deferred (create when test that loads it is written)
     ├── sample_careers_page.html          # ⚠ missing — deferred (create when test that loads it is written)
@@ -2008,7 +1999,6 @@ notifications/   → 80%+ line coverage
 | Playwright times out | Log + skip company |
 | Apify Actor error | Retry once after 30s → skip query |
 | Apify returns non-Israel results | Enrichment geo filter discards them; log warning; check linkedin_urls.yaml |
-| AllJobs / Drushim 403 | Playwright fallback → skip if still blocked |
 | Claude API timeout | Retry once after 5s → assign 0.5 score |
 | Telegram send failure | Log error, pipeline completes normally |
 | SQLite locked | Retry 500ms delay, max 5 retries |
@@ -2020,9 +2010,9 @@ All errors → `errors.log`: timestamp · agent · company · exception message.
 ## 14. IMPLEMENTATION RULES FOR CLAUDE CODE
 
 - **Backup** — `python main.py backup` copies `data/il-job-scraper.db` to `~/.il-job-scraper-backup/il-job-scraper_YYYYMMDD.db` (the code's own default — no `backup.path` config key is set; ILS-032, 2026-07-22). Create the target dir if it doesn't exist. Print confirmation with file size.
-- **Relative dates** — always call `parse_relative_date()` on `posted_date` before storing. Never store "3 days ago" in the DB — only absolute ISO dates or null.
-- **Greenhouse slugs** — read from `greenhouse_slug` field in companies.yaml. Run `python main.py verify-greenhouse` once after setup. Failed slugs fall back to linkedin/alljobs automatically.
-- **Lever slugs** — read from `lever_slug` field in companies.yaml. Run `python main.py verify-lever` once after setup. Failed slugs fall back to linkedin/alljobs automatically.
+- **Relative dates** — never store "3 days ago" in the DB — only absolute ISO dates or null. Greenhouse and Lever return structured dates directly from their JSON APIs, so no scraper currently needs to call `parse_relative_date()`; if a future HTML-based source posts relative dates, call it on `posted_date` before storing.
+- **Greenhouse slugs** — read from `greenhouse_slug` field in companies.yaml. Run `python main.py verify-greenhouse` once after setup. Failed slugs fall back to LinkedIn automatically.
+- **Lever slugs** — read from `lever_slug` field in companies.yaml. Run `python main.py verify-lever` once after setup. Failed slugs fall back to LinkedIn automatically.
 - **No Comeet** — removed entirely. Do not implement a Comeet scraper.
 - **DB cleanup** — `python main.py cleanup` deletes `raw_description` TEXT for jobs older than 60 days with `status` in (rejected, expired). Run manually or add to a monthly cron. Never delete the job row itself.
 - **No Bright Data** — removed entirely. Never add it back without explicit instruction.
@@ -2048,7 +2038,7 @@ All errors → `errors.log`: timestamp · agent · company · exception message.
 - **Idempotent runs** — `INSERT OR IGNORE` on `job_url`; re-running never duplicates
 - **`linkedin_only` companies** — Orchestrator must check `scraper` field before dispatching Careers Agent
 - **Seniority filter is hard** — discard before DB write, not stored at all. Rationale: seniority is a primary filter for your search (Jira Admin = Senior only; DevOps/SRE = Junior/Mid only). Storing irrelevant seniority jobs adds noise with no benefit. The role keyword expansion in `roles.yaml` is broad enough that false positives are rare.
-- **Source priority on conflict** — linkedin > careers_page > greenhouse > lever > alljobs > drushim
+- **Source priority on conflict** — linkedin > careers_page > greenhouse > lever
 - **Central region jobs ranked first** in dashboard and Telegram output (enforced via `rank_score` region boost)
 - **Claude API model for scoring** — `claude-sonnet-4-6`, max_tokens: 1024 (authoritative value in `config/settings.yaml` under `scoring: max_tokens` — do not hardcode in agent code)
 - **Schedule** — Sunday, Tuesday and Thursday only. systemd `OnCalendar=Sun,Tue,Thu *-*-* 08:00:00`
@@ -2079,27 +2069,27 @@ Complete each phase fully before proceeding.
 
 **Phase 3 — Scrapers**
 10. `scrapers/utils.py` — `parse_relative_date()` with English + Hebrew support
-11. AllJobs scraper (httpx → Playwright fallback; uses `parse_relative_date`)
-12. Drushim scraper (httpx → Playwright fallback; uses `parse_relative_date`)
+11. Two Israeli-job-board scrapers (httpx → Playwright fallback; used `parse_relative_date`) — both
+    built but never wired into a real run, retired entirely (ILS-040, 2026-07-23)
 
 **Phase 4 — Agents**
-13. Careers Agent (Playwright primary → httpx → Firecrawl optional → skip; respects `linkedin_only`)
-14. LinkedIn Agent (8 Israel-wide role queries, client-side company filter, retry logic)
-15. ATS Agent (runs Greenhouse + Lever scrapers concurrently)
-16. Enrichment Agent (dedup → geo → seniority → score new-only with prompt caching → rank_score → expiry → DB write)
-17. Orchestrator (startup check, asyncio coordination, failure alert, run record with cost estimate)
+12. Careers Agent (Playwright primary → httpx → Firecrawl optional → skip; respects `linkedin_only`)
+13. LinkedIn Agent (8 Israel-wide role queries, client-side company filter, retry logic)
+14. ATS Agent (runs Greenhouse + Lever scrapers concurrently)
+15. Enrichment Agent (dedup → geo → seniority → score new-only with prompt caching → rank_score → expiry → DB write)
+16. Orchestrator (startup check, asyncio coordination, failure alert, run record with cost estimate)
 
 **Phase 5 — Interface & Notifications**
-18. Telegram notifier (instant alert + digest with cost + expired count + failure alert)
-19. Rich terminal dashboard (sorted by rank_score)
-20. CSV exporter + diff logic
-21. CLI (`main.py`) — all commands including `stats`, `--score-min`, `backup`, `cleanup`, `verify-greenhouse`, `verify-lever`
+17. Telegram notifier (instant alert + digest with cost + expired count + failure alert)
+18. Rich terminal dashboard (sorted by rank_score)
+19. CSV exporter + diff logic
+20. CLI (`main.py`) — all commands including `stats`, `--score-min`, `backup`, `cleanup`, `verify-greenhouse`, `verify-lever`
 
 **Phase 6 — Deployment & Tests**
-22. systemd service + timer (`Sun,Tue,Thu *-*-* 08:00:00`) in `systemd/`
-23. Unit tests — all unit tests across test_seniority_filter.py, test_geo.py, test_enrichment.py, test_db.py, test_telegram.py, test_startup.py, test_cli.py
-24. Integration tests — all 33 integration tests across test_careers_agent.py, test_linkedin_agent.py, test_job_boards_scrapers.py, test_orchestrator.py
-25. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all tests pass (280+ as of v6.27), 0 failures
+21. systemd service + timer (`Sun,Tue,Thu *-*-* 08:00:00`) in `systemd/`
+22. Unit tests — all unit tests across test_seniority_filter.py, test_geo.py, test_enrichment.py, test_db.py, test_telegram.py, test_startup.py, test_cli.py
+23. Integration tests — all integration tests across test_careers_agent.py, test_linkedin_agent.py, test_job_boards_scrapers.py, test_orchestrator.py
+24. End-to-end smoke test: `python main.py run --company "monday.com" --dry-run` — confirm all tests pass, 0 failures
 
 ---
 
@@ -2111,7 +2101,7 @@ Complete each phase fully before proceeding.
 | Firecrawl | Optional fallback only — well within free tier | $0 |
 | Claude Sonnet 4.6 | ~400 new jobs/run × 3/week × 4 weeks; prompt caching ~90% reduction | ~$2–4 |
 | Playwright | Local Chromium — free | $0 |
-| AllJobs / Drushim / Greenhouse / Lever | Direct HTTP + free JSON API — free | $0 |
+| Greenhouse / Lever | Direct HTTP + free JSON API — free | $0 |
 | Telegram Bot API | Free | $0 |
 | systemd local | No cloud | $0 |
 | **Total** | | **~$7–9/mo** |
@@ -2204,7 +2194,7 @@ Security model unchanged — keys remain in local `.env` via volume mount, never
 ### V3 — Intelligence Layer
 - **Interview Prep Agent:** Given company + role, generates likely interview questions from the job description + your background. On-demand, not scheduled.
 - **Market Trend Agent:** Weekly analysis of which roles are growing/shrinking, which companies are hiring most, salary signals from job descriptions. Pure SQLite aggregation + Claude summary.
-- **Glassdoor / Jobnet scrapers:** Add as drop-in board scrapers alongside AllJobs/Drushim — same pattern, minimal new code.
+- **Glassdoor / Jobnet scrapers:** Add as drop-in board scrapers, same pattern as Greenhouse/Lever — minimal new code.
 - **Web UI:** FastAPI + React dashboard (reuse DevOps Study Hub stack) for browsing, filtering, and marking jobs from a browser instead of the terminal.
 
 ---

@@ -43,15 +43,15 @@ def make_job(**kwargs) -> JobPosting:
 
 def test_dedup_exact_url_keeps_higher_priority_source() -> None:
     job_careers = make_job(source="careers_page", job_url="https://acme.com/job/1")
-    job_alljobs = make_job(source="alljobs", job_url="https://acme.com/job/1")
-    result = deduplicate([job_alljobs, job_careers])
+    job_lever = make_job(source="lever", job_url="https://acme.com/job/1")
+    result = deduplicate([job_lever, job_careers])
     assert len(result) == 1
     assert result[0].source == "careers_page"
 
 
 def test_dedup_fuzzy_title_same_company() -> None:
     job1 = make_job(title="DevOps Eng - Senior", source="careers_page", job_url="https://acme.com/1")
-    job2 = make_job(title="Senior DevOps Engineer", source="alljobs", job_url="https://acme.com/2")
+    job2 = make_job(title="Senior DevOps Engineer", source="lever", job_url="https://acme.com/2")
     result = deduplicate([job1, job2])
     assert len(result) == 1
     assert result[0].source == "careers_page"
@@ -71,10 +71,10 @@ def test_dedup_source_priority_linkedin_over_careers_page() -> None:
     assert result[0].source == "linkedin"
 
 
-def test_dedup_source_priority_linkedin_over_alljobs() -> None:
+def test_dedup_source_priority_linkedin_over_lever() -> None:
     job_li = make_job(source="linkedin", job_url="https://linkedin.com/job/1")
-    job_aj = make_job(source="alljobs", job_url="https://linkedin.com/job/1")
-    result = deduplicate([job_aj, job_li])
+    job_lv = make_job(source="lever", job_url="https://linkedin.com/job/1")
+    result = deduplicate([job_lv, job_li])
     assert result[0].source == "linkedin"
 
 

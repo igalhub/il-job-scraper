@@ -39,7 +39,7 @@ def make_summary(**kwargs) -> RunSummary:
         jobs_new=10,
         errors=0,
         status="success",
-        sources={"linkedin": 25, "alljobs": 15, "careers_page": 10},
+        sources={"linkedin": 25, "greenhouse": 15, "careers_page": 10},
     )
     defaults.update(kwargs)
     return RunSummary(**defaults)
