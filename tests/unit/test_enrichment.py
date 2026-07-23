@@ -361,6 +361,22 @@ async def test_scoring_skipped_when_no_api_key_returns_unchanged(monkeypatch: py
     assert result[0].relevance_score == 0.5
 
 
+@pytest.mark.asyncio
+async def test_scoring_skipped_for_placeholder_api_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ILS-038: an unedited .env.example placeholder for ANTHROPIC_API_KEY is now treated the
+    same as an unset key — scoring is skipped before ever constructing the Anthropic client,
+    rather than attempting a real API call that would fail with a 401. Asserting on the final
+    relevance_score alone is not sufficient here: the existing API-error fallback already
+    produces the same 0.5 score for a real failed call, which would mask a missing guard. The
+    real proof is that anthropic.AsyncAnthropic is never even instantiated."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "your_key_here")
+    job = make_job(relevance_score=0.5)
+    with patch("anthropic.AsyncAnthropic") as mock_cls:
+        result = await score_jobs([job])
+    mock_cls.assert_not_called()
+    assert result[0].relevance_score == 0.5
+
+
 # ── ILS-014: score-gating (only new jobs scored) ─────────────────────────
 
 @pytest.mark.asyncio

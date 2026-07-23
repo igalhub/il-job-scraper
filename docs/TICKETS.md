@@ -1315,6 +1315,53 @@ it's trusted to gate anything.
 production-code change touching startup validation, requires a full `/qa-gate` per `CLAUDE.md`'s
 own scoped QA-pass default.
 
+**Plan-gate resolved (2026-07-23, igalhub's decisions):**
+- **Match strategy:** exact-match only, against the fixed list of known `.env.example` placeholder
+  strings (`your_token_here`, `your_key_here`, `your_bot_token_here`, `your_chat_id_here`) — no
+  substring/prefix heuristic, to eliminate any risk of false-positiving on a real key.
+- **Module location:** new shared module (`config/validation.py`), not folded into
+  `config/loader.py`.
+- **Scope:** harden exactly the 3 known instances found by ILS-036's audit — `mcp/firecrawl.py`'s
+  `is_available()`, `startup_check.py::_check_env_vars()`, `agents/enrichment_agent.py`'s
+  `ANTHROPIC_API_KEY` read. Not a systematic house-rule rollout to all future key reads.
+
+Ready for implementation.
+
+**Acceptance criteria:**
+- [x] `config/validation.py::is_placeholder_value()` added — exact-match only against the 4 known
+      `.env.example` placeholder strings; `None`/empty string also return `True`
+- [x] All 3 call sites updated to use the helper; each site's "not configured" behavior
+      (Firecrawl skips cleanly, `startup_check` fails loudly, `enrichment_agent` fails loudly)
+      unchanged — only what counts as "not configured" widened
+- [x] Helper unit tests: all 4 known placeholders → `True`; empty/`None` → `True`; realistic real
+      key shapes for Apify/Anthropic/Telegram bot token/Telegram chat ID → `False`
+- [x] Regression tests at all 3 call sites confirming a placeholder is now caught (previously
+      passed the bare truthiness check) — includes updating ILS-036's own
+      `test_is_available_true_even_for_known_placeholder_value`, which had deliberately pinned
+      the buggy behavior, to assert the fixed behavior instead
+- [ ] Independent QA-gate pass (mutation-tested, real-key-shape adversarial check) — required,
+      not self-verification, per this ticket's own hard constraint
+- [ ] Merged to `main`
+
+**Developer implementation status (2026-07-23, on branch `fix/ils-038-placeholder-detection`,
+NOT merged):** `config/validation.py` added with the exact-match helper (4 known placeholder
+strings, `None`/empty also `True`). All 3 call sites updated: `mcp/firecrawl.py::is_available()`,
+`startup_check.py::_check_env_vars()`, `agents/enrichment_agent.py`'s `ANTHROPIC_API_KEY` check —
+`scrape_url()`'s own separate `FIRECRAWL_API_KEY` check was explicitly left untouched, since it's
+not one of the 3 scoped instances. 9 new tests in `tests/unit/test_validation.py`, 1 new
+regression test each in `tests/unit/test_startup.py` and `tests/unit/test_enrichment.py`, and
+ILS-036's `test_is_available_true_even_for_known_placeholder_value` renamed/flipped to
+`test_is_available_false_for_known_placeholder_value` now that the gap it pinned is closed. Full
+suite: 347→358, all passing. **Known scope boundary, not a gap to silently assume closed:** the
+exact-match design does not catch the literal ILS-033 incident value shape (a placeholder with a
+trailing inline comment appended, e.g. `"your_key_here   # optional — leave blank..."`) — pinned
+explicitly in `test_placeholder_with_trailing_comment_not_flagged`. This is the deliberate
+trade-off of the plan-gate's exact-match-only decision (accepting a narrower catch surface in
+exchange for zero false-positive risk on real keys), not an oversight — flagging it so it's not
+mistaken for full closure of ILS-033's exact failure mode. Mutation-testing and adversarial
+real-key-shape review deferred to the explicit QA-gate role-switch per this ticket's hard
+constraint — not self-verified here. Pushed to branch; not merged.
+
 ---
 
 ### ILS-039 — Digest shows raw UTC time instead of local time; degraded-company flag reads too technical
