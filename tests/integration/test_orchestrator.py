@@ -91,9 +91,11 @@ async def test_sources_summary_includes_greenhouse_and_lever(tmp_db: Path) -> No
 
     assert summary.sources["greenhouse"] == 2
     assert summary.sources["lever"] == 1
-    # Exactly the 3 sources this run actually attempted — no leftover keys from a
+    # Exactly the sources this run actually attempted — no leftover keys from a
     # stale fixed tuple of source names (the historical class of bug this test guards).
-    assert set(summary.sources) == {"careers_page", "greenhouse", "lever"}
+    # linkedin_agent is mocked to return [] but is still attempted since ILS-029
+    # re-enabled sources.linkedin in config/settings.yaml.
+    assert set(summary.sources) == {"careers_page", "linkedin", "greenhouse", "lever"}
 
 
 @pytest.mark.asyncio

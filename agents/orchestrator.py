@@ -123,7 +123,7 @@ async def run(
         settings = load_settings()
         linkedin_enabled = settings.get("sources", {}).get("linkedin", True)
         if not linkedin_enabled:
-            logger.info("[orchestrator] LinkedIn source disabled — Apify limit reached, resets 2026-07-17")
+            logger.info("[orchestrator] LinkedIn source disabled in config/settings.yaml")
         missed_count, last_run_at = _check_missed_runs(db_path, settings)
         if missed_count > 0:
             logger.warning("[orchestrator] %d scheduled run(s) missed since %s", missed_count, last_run_at)

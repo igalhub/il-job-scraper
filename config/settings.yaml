@@ -11,7 +11,7 @@ geo:
   preferred_region: central
 
 sources:
-  linkedin: false  # TEMPORARY: Apify limit reached, resets 2026-07-17
+  linkedin: true
 
 scraping:
   max_concurrent_companies: 5
