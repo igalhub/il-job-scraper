@@ -2740,7 +2740,7 @@ Merged to `main` via `--no-ff` from `fix/ils-052-title-filter-and-fallback-log`.
 
 ### ILS-029 — Re-enable LinkedIn scraping
 
-**Status:** TODO
+**Status:** DONE
 **Priority:** P1
 
 **Background:** `config/settings.yaml`'s `sources.linkedin` has been `false` since an Apify credit
@@ -2814,7 +2814,7 @@ real, correct results before declaring done, not just "the flag is now true."
 | ILS-026 | Multi-user / seniority parametrization (V2 scope) | DEFERRED |
 | ILS-027 | Cost-estimate accuracy: Apify billed per-result, not per-query | DONE |
 | ILS-028 | Audit 13 companies stuck failing careers-page scraping; corrected a false premise | DONE |
-| ILS-029 | Re-enable LinkedIn scraping | TODO |
+| ILS-029 | Re-enable LinkedIn scraping | DONE |
 | ILS-030 | auto-degrade DB state never read back into eligibility: wire it up or retire it? | DONE |
 | ILS-031 | Fix `_anchor_title()` for job cards where location precedes title (Aqua Security) | DONE |
 | ILS-032 | backup.path placeholder never configured; scheduled service reports failed despite pipeline success | DONE |
