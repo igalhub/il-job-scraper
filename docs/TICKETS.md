@@ -2745,10 +2745,10 @@ Merged to `main` via `--no-ff` from `fix/ils-052-title-filter-and-fallback-log`.
 
 **Background:** `config/settings.yaml`'s `sources.linkedin` has been `false` since an Apify credit
 limit was hit; the inline comment says `# TEMPORARY: Apify limit reached, resets 2026-07-17` — that
-date has passed (today is 2026-07-26 per the most recent production digest igalhub shared). This has
+date has passed (today is 2026-07-26 per the most recent production digest the user shared). This has
 been referenced informally throughout this session (ILS-021, ILS-027, ILS-041, ADR-001) as the one
-design fork explicitly reserved for igalhub's own call, never implemented until now — igalhub's decision,
-2026-07-26: re-enable.
+design fork explicitly reserved for the user's own call, never implemented until now — the user's
+decision, 2026-07-26: re-enable.
 
 LinkedIn was this pipeline's highest-quality source before it was disabled — real historical DB
 data shows LinkedIn jobs scoring 0.82–0.88 (e.g. "DevOps Engineer", "Senior DevOps Engineer,
