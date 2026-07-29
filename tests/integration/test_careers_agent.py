@@ -10,7 +10,6 @@ import pytest
 import respx
 
 from agents.careers_agent import _anchor_title, _extract_jobs_from_html, _is_nav_text, run as careers_run
-from storage.models import JobPosting
 
 SAMPLE_HTML = """<!DOCTYPE html>
 <html lang="en">

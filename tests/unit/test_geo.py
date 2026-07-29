@@ -3,7 +3,6 @@ Geo resolution tests matching the brief's test spec exactly.
 """
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from agents.enrichment_agent import compute_rank_score, resolve_geo
 from storage.models import JobPosting
 

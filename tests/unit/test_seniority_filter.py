@@ -1,7 +1,6 @@
 """
 Additional seniority filter tests matching the brief's test spec exactly.
 """
-import pytest
 from agents.enrichment_agent import detect_seniority, seniority_passes
 
 

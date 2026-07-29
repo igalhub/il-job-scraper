@@ -1,5 +1,4 @@
 import re
-import unicodedata
 from datetime import datetime, timedelta, timezone
 
 HEBREW_RE = re.compile(r"^[֐-׿\s\W]+$")

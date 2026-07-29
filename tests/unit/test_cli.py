@@ -3,9 +3,8 @@ CLI tests — verify commands can be invoked without crashing.
 Functions are mocked at the module level to avoid DB/network dependency.
 """
 from pathlib import Path
-from unittest.mock import patch, MagicMock, AsyncMock
+from unittest.mock import patch, AsyncMock
 
-import pytest
 from typer.testing import CliRunner
 
 from main import app
