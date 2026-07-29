@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
-from rich.columns import Columns
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table

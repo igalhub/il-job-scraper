@@ -11,7 +11,6 @@ from notifications.telegram import (
     send_digest,
     send_message,
     send_tailor_complete,
-    send_test_ping,
 )
 from storage.models import JobPosting, RunSummary
 

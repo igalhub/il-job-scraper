@@ -21,7 +21,6 @@ from agents.enrichment_agent import (
     seniority_passes,
     write_to_db,
 )
-from storage.db import init_db, seed_companies
 from storage.models import JobPosting
 
 

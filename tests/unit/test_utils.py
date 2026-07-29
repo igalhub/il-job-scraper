@@ -1,7 +1,5 @@
 from datetime import datetime, timezone
 
-import pytest
-
 from scrapers.utils import is_hebrew_title, parse_relative_date
 
 BASE = datetime(2026, 6, 17, 8, 0, 0, tzinfo=timezone.utc)
