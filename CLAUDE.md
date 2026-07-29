@@ -20,7 +20,7 @@ DB: data/il-job-scraper.db
 4. `git add -p && git commit`
 5. `git checkout main && git merge --no-ff feature/<name>`
 6. `git push origin main`
-7. Update this file and the external brief if architecture/config/behaviour changed
+7. Update this file and `docs/SPEC.md` if architecture/config/behaviour changed
 
 Planned improvements are tracked in `docs/TICKETS.md` — open a ticket there before starting any new feature.
 
